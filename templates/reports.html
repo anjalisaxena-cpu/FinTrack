@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports | FinTrack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body>
+    <div class="sidebar">
+        <h2>✦ FinTrack</h2>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/portfolio">Portfolio</a>
+        <a href="/expenses">Expenses</a>
+        <a href="/goals">Goals</a>
+        <a href="/risk">Risk</a>
+        <a href="/logout">Logout</a>
+    </div><main class="main">
+        <h1>Financial Reports</h1>
+        <div class="cards">
+            <div class="box">
+                <h3>Total investment
+                </h3>
+                <h2>{{ invested|inr }}
+                </h2>
+            </div><div class="box">
+                <h3>Current value
+                </h3>
+                <h2>{{ current_value|inr if priced_count else "N/A" }}</h2>
+            </div>
+            <div class="box">
+                <h3>Portfolio profit/loss
+                </h3>
+                <h2>{{ profit|inr if priced_count else "N/A" }}
+                </h2>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Cash flow
+            </h2>
+            <p>Income: {{ income|inr }}
+            </p>
+            <p>Expenses: {{ expenses|inr }}
+            </p>
+            <p>Savings: {{ savings|inr }}
+            </p>
+            <h2>Goals
+            </h2>
+            <p>Saved {{ goal_saved|inr }} of {{ goal_target|inr }}
+            </p>
+            {% if unpriced_symbols %}<p>Current prices unavailable for {{ unpriced_symbols|join(", ") }}; those holdings are excluded from totals.</p>{% endif %}
+            <small>Figures are based on your stored FinTrack data and provider quotes.
+            </small>
+        </div>
+    </main>
+    <script src="{{ url_for('static', filename='js/mobile-nav.js') }}">
+    </script>
+</body>
+</html>

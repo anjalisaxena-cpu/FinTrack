@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Market | FinTrack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/market.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="market-shell">
+    <script src="{{ url_for('static', filename='js/app-shell.js') }}"></script>
+    <aside class="sidebar">
+        <div class="brand-mark"><div><strong>FinTrack</strong><small>Personal wealth, clearly.</small></div></div>
+        <nav class="side-nav">
+            <a href="/dashboard"><span>⌂</span> Dashboard</a>
+            <a href="/market" class="active"><span>◒</span> Market</a>
+            <a href="/portfolio"><span>▣</span> Portfolio</a>
+            <a href="/watchlist"><span>★</span> Watchlist</a>
+            <a href="/expenses"><span>◌</span> Cash flow</a>
+            <a href="/goals"><span>◎</span> Goals</a>
+            <a href="/learning"><span>▤</span> Learning hub</a>
+            <a href="/reports"><span>⌁</span> Reports</a>
+        </nav>
+        <div class="sidebar-foot"><a href="/settings"><span>⚙</span> Settings</a><a href="/logout"><span>↪</span> Log out</a></div>
+    </aside>
+
+    <main class="main market-main">
+        <header class="market-hero">
+            <div>
+                <p class="eyebrow">MARKET DATA</p>
+                <h1>Find your next <em>signal.</em></h1>
+                <p class="hero-copy">Explore today's tracked companies and understand movement before you make a decision.</p>
+            </div>
+            <div class="market-status"><span class="status-dot"></span> Market open <small>Updated just now</small></div>
+        </header>
+
+        <section class="market-overview">
+            <div class="overview-copy"><span class="section-kicker">Market pulse</span><h2>Indian equities</h2><p>Provider quotes are shown when available. Missing prices are marked N/A; this learning view does not place real orders.</p></div>
+            <div class="pulse-number"><strong>{{ market|length }}</strong><span>tracked<br>stocks</span></div>
+            <div class="pulse-number"><strong>{{ market|selectattr('change', 'ge', 0)|list|length }}</strong><span>moving<br>higher</span></div>
+        </section>
+
+        <section class="market-toolbar">
+            <div><h2>Watch the market</h2><p>Search by company or symbol</p></div>
+            <label class="market-search"><span>⌕</span><input id="marketSearch" type="search" placeholder="Search stocks..." autocomplete="off"></label>
+        </section>
+
+        <section class="market-grid" id="marketGrid">
+            {% for stock in market %}
+            <article class="quote-card" data-search="{{ stock.name|lower }} {{ stock.symbol|default(stock.name)|lower }}">
+                <div class="quote-top"><span class="quote-symbol">{{ stock.name[:4]|upper }}</span><span class="quote-badge">{{ "LIVE" if stock.is_live else "LAST QUOTE" if stock.price else "DEMO" }}</span></div>
+                <h3>{{ stock.name }}</h3>
+                <div class="quote-price">{{ stock.price|inr if stock.price else "N/A" }}</div>
+                <div class="quote-change {% if stock.change >= 0 %}up{% else %}down{% endif %}"><span>{% if stock.change >= 0 %}↗{% else %}↘{% endif %}</span> {% if stock.change >= 0 %}+{% endif %}{{ "%.2f"|format(stock.change) }}%</div>
+                <div class="quote-range"><span>Low <strong>{{ stock.low|inr if stock.low else "N/A" }}</strong></span><span>High <strong>{{ stock.high|inr if stock.high else "N/A" }}</strong></span></div>
+                <a class="quote-action" href="/watchlist">Add to watchlist <span>→</span></a>
+            </article>
+            {% endfor %}
+            <p id="emptyMarket" class="empty-market" hidden>No matching stocks found.</p>
+        </section>
+
+        <section class="market-chart-panel">
+            <div class="chart-heading">
+                <div><span class="section-kicker">Price map</span><h2 id="chartCompanyName">Company price movement</h2></div>
+                <label class="chart-company-picker">Company
+                    <select id="chartCompany"></select>
+                </label>
+            </div>
+            <p class="chart-note" id="chartNote">One-second simulated movement, anchored to the latest available quote.</p>
+            <div class="market-chart-wrap"><canvas id="marketChart"></canvas></div>
+        </section>
+    </main>
+
+<script id="marketData" type="application/json">{{ market|tojson }}</script>
+<script>
+const marketData = JSON.parse(document.getElementById("marketData").textContent);
+const search = document.getElementById("marketSearch");
+const cards = [...document.querySelectorAll(".quote-card")];
+const empty = document.getElementById("emptyMarket");
+const companyPicker = document.getElementById("chartCompany");
+const chartCompanyName = document.getElementById("chartCompanyName");
+const chartNote = document.getElementById("chartNote");
+
+marketData.filter((stock) => stock.price > 0).forEach((stock) => {
+    const option = document.createElement("option");
+    option.value = stock.symbol;
+    option.textContent = `${stock.name} (${stock.symbol})`;
+    companyPicker.append(option);
+});
+
+search.addEventListener("input", () => {
+    const query = search.value.trim().toLowerCase();
+    let visible = 0;
+    cards.forEach((card) => {
+        const matches = card.dataset.search.includes(query);
+        card.hidden = !matches;
+        if (matches) visible += 1;
+    });
+    empty.hidden = visible > 0;
+});
+
+let quotePrice = Number(marketData.find((stock) => stock.symbol === companyPicker.value)?.price || 0);
+let simulatedPrice = quotePrice;
+let chart;
+const pointCount = 30;
+
+function currentStock() {
+    return marketData.find((stock) => stock.symbol === companyPicker.value);
+}
+
+function setChartCompany(stock, resetHistory = false) {
+    if (!stock) return;
+    chartCompanyName.textContent = stock.name;
+    chartNote.textContent = `${stock.source || "Market quote"} • one-second simulated movement between quote refreshes`;
+    if (!chart) {
+        const now = Date.now();
+        chart = new Chart(document.getElementById("marketChart"), {
+            type: "line",
+            data: {
+                labels: Array.from({ length: pointCount }, (_, index) =>
+                    new Date(now - (pointCount - index - 1) * 1000).toLocaleTimeString()
+                ),
+                datasets: [{
+                    label: "Simulated price (₹)",
+                    data: Array(pointCount).fill(simulatedPrice),
+                    borderColor: "#b5f36a",
+                    backgroundColor: "rgba(181, 243, 106, .12)",
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 0,
+                    borderWidth: 2,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: { duration: 450 },
+                interaction: { intersect: false, mode: "index" },
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: "#aab5c4", maxTicksLimit: 6 }, grid: { display: false } },
+                    y: { ticks: { color: "#aab5c4" }, grid: { color: "rgba(255,255,255,.08)" } },
+                },
+            },
+        });
+        return;
+    }
+
+    quotePrice = Number(stock.price);
+    simulatedPrice = quotePrice;
+    const values = resetHistory ? Array(pointCount).fill(quotePrice) : chart.data.datasets[0].data;
+    chart.data.datasets[0].data = values;
+    chart.update();
+}
+
+function refreshChartQuote() {
+    const stock = currentStock();
+    if (!stock) return;
+    fetch(`/api/market/${encodeURIComponent(stock.symbol)}`)
+        .then((response) => {
+            if (!response.ok) throw new Error("Quote refresh failed");
+            return response.json();
+        })
+        .then((quote) => {
+            const refreshedPrice = Number(quote.price);
+            if (!Number.isFinite(refreshedPrice) || refreshedPrice <= 0) {
+                throw new Error("Quote response did not contain a valid price");
+            }
+            const selectedStock = currentStock();
+            if (selectedStock?.symbol !== quote.symbol) return;
+            quotePrice = refreshedPrice;
+            selectedStock.price = quotePrice;
+            selectedStock.source = quote.source;
+            chartNote.textContent = `${quote.source} quote • one-second simulated movement between quote refreshes`;
+        })
+        .catch(() => {
+            chartNote.textContent = "Quote refresh unavailable • showing simulated movement from the last available price";
+        });
+}
+
+if (companyPicker.options.length > 0 && typeof Chart !== "undefined") {
+    setChartCompany(currentStock());
+    companyPicker.addEventListener("change", () => {
+        const stock = currentStock();
+        quotePrice = Number(stock?.price || 0);
+        simulatedPrice = quotePrice;
+        setChartCompany(stock, true);
+        refreshChartQuote();
+    });
+
+    window.setInterval(() => {
+        if (!chart || quotePrice <= 0) return;
+        const limit = quotePrice * 0.0035;
+        const step = quotePrice * (Math.random() - 0.5) * 0.0008;
+        simulatedPrice = Math.min(quotePrice + limit, Math.max(quotePrice - limit, simulatedPrice + step));
+        chart.data.labels.push(new Date().toLocaleTimeString());
+        chart.data.datasets[0].data.push(simulatedPrice);
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+        chart.update("none");
+    }, 1000);
+    window.setInterval(refreshChartQuote, 15000);
+}
+</script>
+<script src="{{ url_for('static', filename='js/mobile-nav.js') }}"></script>
+</body>
+</html>

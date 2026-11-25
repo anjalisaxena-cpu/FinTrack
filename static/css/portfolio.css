@@ -1,0 +1,388 @@
+body {
+
+    min-height: 100vh;
+
+    background:
+    linear-gradient(
+        135deg,
+        #07111f,
+        #102a43,
+        #00b4d8
+    );
+
+    color: white;
+
+}
+
+
+.portfolio-page {
+
+    width: 94%;
+
+    max-width: 1400px;
+
+    margin: 35px auto;
+
+}
+
+
+/* HEADER */
+
+.portfolio-header {
+
+    display: flex;
+
+    justify-content: space-between;
+
+    align-items: center;
+
+    margin-bottom: 30px;
+
+}
+
+
+.portfolio-header h1 {
+
+    margin: 0;
+
+    color: #00ff88;
+
+}
+
+
+.portfolio-header p {
+
+    color: #d7edf8;
+
+}
+
+
+.header-buttons {
+
+    display: flex;
+
+    gap: 12px;
+
+}
+
+
+.header-buttons a {
+
+    padding: 11px 18px;
+
+    border-radius: 10px;
+
+    background: #00ff88;
+
+    color: #07111f;
+
+    font-weight: bold;
+
+    text-decoration: none;
+
+}
+
+
+/* SUMMARY */
+
+.summary-grid {
+
+    display: grid;
+
+    grid-template-columns:
+    repeat(4, 1fr);
+
+    gap: 18px;
+
+    margin-bottom: 25px;
+
+}
+
+
+.summary-card {
+
+    padding: 22px;
+
+    background:
+    rgba(255,255,255,0.12);
+
+    backdrop-filter: blur(15px);
+
+    border-radius: 18px;
+
+    box-shadow:
+    0 15px 35px rgba(0,0,0,0.25);
+
+}
+
+
+.summary-card h3 {
+
+    margin-top: 0;
+
+    color: #d7edf8;
+
+}
+
+
+.summary-card h2 {
+
+    color: #00ff88;
+
+}
+
+
+/* MAIN CARD */
+
+.portfolio-card {
+
+    padding: 25px;
+
+    margin-bottom: 25px;
+
+    background:
+    rgba(255,255,255,0.12);
+
+    backdrop-filter: blur(15px);
+
+    border-radius: 20px;
+
+    box-shadow:
+    0 20px 40px rgba(0,0,0,0.3);
+
+    overflow: hidden;
+
+}
+
+
+.portfolio-card > h2 {
+
+    color: #00ff88;
+
+}
+
+
+/* ADD STOCK FORM */
+
+.add-stock-form {
+
+    display: grid;
+
+    grid-template-columns:
+    1.2fr 1fr 1fr auto;
+
+    gap: 15px;
+
+    align-items: end;
+
+}
+
+
+.add-stock-form label {
+
+    display: block;
+
+    margin-bottom: 7px;
+
+    color: #d7edf8;
+
+}
+
+
+.add-stock-form input,
+.add-stock-form select {
+
+    width: 100%;
+
+    padding: 13px;
+
+    border: none;
+
+    outline: none;
+
+    border-radius: 10px;
+
+    box-sizing: border-box;
+
+}
+
+
+.add-stock-form button {
+
+    padding: 13px 20px;
+
+    margin: 0;
+
+    border: none;
+
+    border-radius: 10px;
+
+    background: #00ff88;
+
+    color: #07111f;
+
+    font-weight: bold;
+
+    cursor: pointer;
+
+}
+
+
+/* TABLE */
+
+.table-container {
+
+    overflow-x: auto;
+
+}
+
+
+table {
+
+    width: 100%;
+
+    border-collapse: collapse;
+
+    margin-top: 15px;
+
+}
+
+
+th {
+
+    padding: 14px;
+
+    text-align: left;
+
+    color: #00e5ff;
+
+    border-bottom:
+    1px solid rgba(255,255,255,0.15);
+
+    white-space: nowrap;
+
+}
+
+
+td {
+
+    padding: 14px;
+
+    border-bottom:
+    1px solid rgba(255,255,255,0.08);
+
+    white-space: nowrap;
+
+}
+
+
+.stock-name {
+
+    color: #00e5ff;
+
+    font-weight: bold;
+
+}
+
+
+.positive {
+
+    color: #00ff88;
+
+    font-weight: bold;
+
+}
+
+
+.negative {
+
+    color: #ff6b6b;
+
+    font-weight: bold;
+
+}
+
+
+.delete-button {
+
+    padding: 8px 12px;
+
+    margin: 0;
+
+    width: auto;
+
+    background: #ff6b6b;
+
+    color: white;
+
+    font-size: 13px;
+
+}
+
+
+/* EMPTY */
+
+.empty-portfolio {
+
+    text-align: center;
+
+    padding: 45px;
+
+}
+
+
+.empty-portfolio h3 {
+
+    color: #00e5ff;
+
+}
+
+
+/* MOBILE */
+
+@media (max-width: 1000px) {
+
+    .summary-grid {
+
+        grid-template-columns:
+        repeat(2, 1fr);
+
+    }
+
+
+    .add-stock-form {
+
+        grid-template-columns: 1fr 1fr;
+
+    }
+
+}
+
+
+@media (max-width: 600px) {
+
+    .portfolio-header {
+
+        flex-direction: column;
+
+        align-items: flex-start;
+
+        gap: 15px;
+
+    }
+
+
+    .summary-grid {
+
+        grid-template-columns: 1fr;
+
+    }
+
+
+    .add-stock-form {
+
+        grid-template-columns: 1fr;
+
+    }
+
+}

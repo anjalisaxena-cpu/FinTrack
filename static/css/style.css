@@ -1,0 +1,375 @@
+*{
+
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:'Segoe UI',sans-serif;
+
+}
+
+
+
+body{
+
+
+min-height:100vh;
+
+background:
+linear-gradient(
+135deg,
+#07111f,
+#102a43,
+#00b4d8
+);
+
+
+display:flex;
+
+align-items:center;
+
+justify-content:center;
+
+
+color:white;
+
+
+}
+
+
+
+/* Splash */
+
+
+.splash-body{
+
+background:
+linear-gradient(
+135deg,
+#020617,
+#0369a1
+);
+
+}
+
+
+
+.logo-box{
+
+text-align:center;
+
+animation:fade 2s;
+
+}
+
+
+.logo-circle{
+
+
+width:120px;
+
+height:120px;
+
+border-radius:50%;
+
+
+background:
+linear-gradient(
+45deg,
+#00e5ff,
+#00ff88
+);
+
+
+display:flex;
+
+align-items:center;
+
+justify-content:center;
+
+
+font-size:40px;
+
+font-weight:bold;
+
+color:#07111f;
+
+
+margin:auto;
+
+
+}
+
+
+
+.logo-box h1{
+
+font-size:45px;
+
+margin-top:20px;
+
+}
+
+
+
+.loader{
+
+margin:30px auto;
+
+width:40px;
+
+height:40px;
+
+border:5px solid white;
+
+border-top-color:#00ff88;
+
+border-radius:50%;
+
+animation:spin 1s linear infinite;
+
+}
+
+
+
+
+@keyframes spin{
+
+to{
+
+transform:rotate(360deg);
+
+}
+
+}
+
+
+
+@keyframes fade{
+
+from{
+
+opacity:0;
+transform:translateY(30px);
+
+}
+
+to{
+
+opacity:1;
+
+}
+
+}
+
+
+
+/* Login Signup */
+
+
+.container{
+
+
+width:100%;
+
+display:flex;
+
+justify-content:center;
+
+
+}
+
+
+
+.card{
+
+
+width:380px;
+
+padding:35px;
+
+
+background:
+
+rgba(255,255,255,0.12);
+
+
+backdrop-filter:blur(15px);
+
+
+border-radius:20px;
+
+
+box-shadow:
+0 20px 40px rgba(0,0,0,0.3);
+
+
+
+}
+
+
+
+.card h1{
+
+text-align:center;
+
+color:#00ff88;
+
+}
+
+
+
+.card h3{
+
+text-align:center;
+
+margin:15px;
+
+}
+
+
+
+input{
+
+
+width:100%;
+
+padding:14px;
+
+margin:10px 0;
+
+
+border:none;
+
+outline:none;
+
+
+border-radius:10px;
+
+
+background:white;
+
+
+}
+
+
+
+button{
+
+
+width:100%;
+
+padding:14px;
+
+margin-top:20px;
+
+
+border:none;
+
+border-radius:10px;
+
+
+background:#00ff88;
+
+
+font-size:17px;
+
+font-weight:bold;
+
+
+cursor:pointer;
+
+
+}
+
+
+
+button:hover{
+
+
+background:#00e5ff;
+
+
+}
+
+
+
+a{
+
+color:#00e5ff;
+
+text-decoration:none;
+
+
+}
+/* Form Messages */
+
+.message {
+
+    width: 100%;
+
+    padding: 10px;
+
+    margin: 10px 0;
+
+    border-radius: 8px;
+
+    box-sizing: border-box;
+
+    text-align: center;
+
+    font-size: 14px;
+
+    font-weight: 600;
+
+}
+
+
+.message.error {
+
+    background: rgba(255, 80, 80, 0.15);
+
+    color: #ff6b6b;
+
+    border: 1px solid #ff6b6b;
+
+}
+
+
+.message.success {
+
+    background: rgba(0, 255, 136, 0.12);
+
+    color: #00ff88;
+
+    border: 1px solid #00ff88;
+
+}
+/* ============================= */
+/* LIGHT MODE FOR LOGIN / SIGNUP */
+/* ============================= */
+
+body.light-mode {
+    background:
+    linear-gradient(
+        135deg,
+        #e8f4f8,
+        #cce7f0,
+        #ffffff
+    );
+
+    color: #07111f;
+}
+
+body.light-mode .card {
+    background: rgba(255,255,255,0.75);
+    color: #07111f;
+}
+
+body.light-mode .card h1 {
+    color: #00b878;
+}
+
+body.light-mode input {
+    background: white;
+    color: #07111f;
+}

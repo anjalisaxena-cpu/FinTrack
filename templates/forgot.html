@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<title>FinTrack - Forgot Password</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet" href="/static/css/style.css">
+
+</head>
+
+
+<body>
+
+
+<div class="container">
+
+
+<div class="card">
+
+
+<h1>
+FinTrack
+</h1>
+
+
+<h3>
+Forgot Password
+</h3>
+
+
+<!-- Messages -->
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+
+    {% if messages %}
+
+        {% for category, message in messages %}
+
+            <div class="message {{ category }}">
+                {{ message }}
+            </div>
+
+        {% endfor %}
+
+    {% endif %}
+
+{% endwith %}
+
+
+<form action="/forgot-password" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+
+<input
+type="email"
+name="email"
+placeholder="Email"
+required>
+
+
+<input
+type="text"
+name="answer"
+placeholder="Security Answer"
+required>
+
+
+<input
+type="password"
+name="new_password"
+placeholder="New Password"
+required>
+
+
+<input
+type="password"
+name="confirm_password"
+placeholder="Confirm New Password"
+required>
+
+
+<button type="submit">
+Reset Password
+</button>
+
+<p class="forgot-link">
+
+<a href="/forgot-password">
+Forgot Password?
+</a>
+
+</p>
+
+<p>
+
+<a href="/login">
+Back to Login
+</a>
+
+</p>
+
+
+</form>
+
+
+</div>
+
+
+</div>
+
+
+</body>
+
+</html>

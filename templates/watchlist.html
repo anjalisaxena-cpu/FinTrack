@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Watchlist | FinTrack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/watchlist.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    <aside class="sidebar"></aside>
+    <main class="watchlist-page">
+        <header class="watchlist-header">
+            <div class="brand-lockup"><div><strong>FinTrack</strong><small>Personal wealth, clearly.</small></div></div>
+            <nav class="header-actions"><a href="/dashboard" class="text-link">← Dashboard</a><button class="icon-button" id="themeToggle" type="button" title="Change theme">☾</button></nav>
+        </header>
+
+        <section class="watchlist-hero">
+            <div><p class="eyebrow">MARKET RADAR</p><h1>Keep an eye on <em>what matters.</em></h1><p class="hero-copy">Your personal shortlist of companies worth following. Prices are simulated for learning and planning.</p></div>
+            <button class="primary-button" id="openAddModal" type="button"><span>＋</span> Add stock</button>
+        </section>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}<div class="flash-stack">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}<button class="close-flash" type="button">×</button></div>{% endfor %}</div>{% endif %}
+        {% endwith %}
+
+        <section class="watch-summary">
+            <div class="summary-intro"><span class="section-kicker">Overview</span><h2>My watchlist</h2><p>Track movement across your selected stocks.</p></div>
+            <div class="summary-stat"><span>Tracked stocks</span><strong id="trackedCount">{{ watchlist|length }}</strong></div>
+            <div class="summary-stat"><span>Gainers</span><strong class="gain-text" id="gainerCount">0</strong></div>
+            <div class="summary-stat"><span>Losers</span><strong class="loss-text" id="loserCount">0</strong></div>
+        </section>
+
+        <section class="watchlist-toolbar"><div><h2>Market watch</h2><p>Search, compare and manage your shortlist</p></div><label class="search-box"><span>⌕</span><input id="stockSearch" type="search" placeholder="Search company or symbol..."></label></section>
+
+        {% if watchlist %}
+        <section class="watch-grid" id="watchGrid">
+            {% for stock in watchlist %}
+            <article class="stock-card" data-stock="{{ stock.symbol|lower }}" data-change="{{ stock.change }}">
+                <div class="stock-top"><div class="symbol-block"><span class="stock-logo">{{ stock.symbol[:2] }}</span><div><h3>{{ stock.symbol }}</h3><span class="market-label">NSE · Simulated</span></div></div><button class="star-button" type="button" title="Watching {{ stock.symbol }}">★</button></div>
+                <div class="price-row"><strong>{{ stock.price|inr if stock.price else "N/A" }}</strong><span class="movement {% if stock.change >= 0 %}positive{% else %}negative{% endif %}">{% if stock.change >= 0 %}↗ +{% else %}↘ {% endif %}{{ "%.2f"|format(stock.change) }}%</span></div>
+                <div class="sparkline {% if stock.change < 0 %}falling{% endif %}"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <div class="day-range"><span><small>Day low</small><b>{{ stock.low|inr if stock.low else "N/A" }}</b></span><span><small>Day high</small><b>{{ stock.high|inr if stock.high else "N/A" }}</b></span></div>
+                <form action="/watchlist/delete/{{ stock.id }}" method="POST" class="remove-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="remove-button" type="button" data-symbol="{{ stock.symbol }}">Remove from watchlist</button></form>
+            </article>
+            {% endfor %}
+            <p class="empty-filter" id="emptyFilter" hidden>No matching stocks found.</p>
+        </section>
+        {% else %}
+        <section class="empty-state"><div class="empty-orbit">★</div><h2>Your watchlist is quiet</h2><p>Add companies you want to follow and their simulated movement will appear here.</p><button class="primary-button" type="button" id="emptyAddModal">Add your first stock</button></section>
+        {% endif %}
+
+        <section class="market-note"><span class="note-icon">i</span><p><strong>About simulated prices</strong><br>FinTrack uses illustrative market movement for learning and personal planning. It is not live exchange data or investment advice.</p></section>
+    </main>
+
+    <div class="modal-backdrop" id="addModal" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="addTitle"><button class="modal-close" type="button" data-close-modal>×</button><p class="eyebrow">MARKET RADAR</p><h2 id="addTitle">Add a stock to follow</h2><p class="modal-copy">Choose a company and keep its movement close.</p><form action="/watchlist/add" method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="stockSymbol">Company</label><select id="stockSymbol" name="stock_symbol" required><option value="">Select a stock</option><option value="TCS">TCS · Tata Consultancy Services</option><option value="INFY">INFY · Infosys</option><option value="RELIANCE">RELIANCE · Reliance Industries</option><option value="HDFCBANK">HDFCBANK · HDFC Bank</option><option value="ITC">ITC · ITC Limited</option></select><button class="primary-button full-button" type="submit">Add to watchlist <span>→</span></button></form></section></div>
+    <div class="modal-backdrop" id="removeModal" hidden><section class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="removeTitle"><button class="modal-close" type="button" data-close-modal>×</button><div class="warning-icon">!</div><h2 id="removeTitle">Remove <span id="removeSymbol"></span>?</h2><p class="modal-copy">This stock will be removed from your personal watchlist.</p><div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Keep it</button><button class="danger-button" id="confirmRemove" type="button">Remove stock</button></div></section></div>
+<script>
+const addModal = document.getElementById("addModal");
+const removeModal = document.getElementById("removeModal");
+let removeForm = null;
+const openModal = (modal) => { if (modal) { modal.hidden = false; requestAnimationFrame(() => modal.classList.add("visible")); } };
+const closeModal = (modal) => { if (modal) { modal.classList.remove("visible"); setTimeout(() => { modal.hidden = true; }, 180); } };
+document.getElementById("openAddModal")?.addEventListener("click", () => openModal(addModal));
+document.getElementById("emptyAddModal")?.addEventListener("click", () => openModal(addModal));
+document.querySelectorAll("[data-close-modal]").forEach((button) => button.addEventListener("click", () => { closeModal(addModal); closeModal(removeModal); }));
+document.querySelectorAll(".modal-backdrop").forEach((backdrop) => backdrop.addEventListener("click", (event) => { if (event.target === backdrop) closeModal(backdrop); }));
+document.querySelectorAll(".remove-button").forEach((button) => button.addEventListener("click", () => { removeForm = button.closest("form"); document.getElementById("removeSymbol").textContent = button.dataset.symbol; openModal(removeModal); }));
+document.getElementById("confirmRemove")?.addEventListener("click", () => { if (removeForm) removeForm.submit(); });
+document.querySelectorAll(".close-flash").forEach((button) => button.addEventListener("click", () => button.parentElement.remove()));
+const search = document.getElementById("stockSearch");
+const cards = [...document.querySelectorAll(".stock-card")];
+const emptyFilter = document.getElementById("emptyFilter");
+search?.addEventListener("input", () => { const query = search.value.toLowerCase().trim(); let visible = 0; cards.forEach((card) => { const match = card.dataset.stock.includes(query); card.hidden = !match; if (match) visible++; }); if (emptyFilter) emptyFilter.hidden = visible > 0; });
+const gainers = cards.filter((card) => Number(card.dataset.change) >= 0).length;
+const losers = cards.length - gainers;
+if (document.getElementById("gainerCount")) document.getElementById("gainerCount").textContent = gainers;
+if (document.getElementById("loserCount")) document.getElementById("loserCount").textContent = losers;
+const themeToggle = document.getElementById("themeToggle");
+function applyTheme() { const light = localStorage.getItem("fintrack-theme") === "light"; document.body.classList.toggle("light-mode", light); themeToggle.textContent = light ? "☀" : "☾"; }
+applyTheme(); themeToggle.addEventListener("click", () => { localStorage.setItem("fintrack-theme", document.body.classList.contains("light-mode") ? "dark" : "light"); applyTheme(); });
+</script>
+<script src="{{ url_for('static', filename='js/app-shell.js') }}"></script>
+<script src="{{ url_for('static', filename='js/mobile-nav.js') }}"></script>
+</body>
+</html>

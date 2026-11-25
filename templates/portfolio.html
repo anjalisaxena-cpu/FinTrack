@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Portfolio | FinTrack</title>
+
+    <!-- Existing dashboard styling reuse hogi -->
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/dashboard.css') }}"
+    >
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+
+<body>
+    <script src="{{ url_for('static', filename='js/app-shell.js') }}"></script>
+
+    <!-- Dashboard ke existing sidebar jaisa hi structure -->
+    <div class="sidebar">
+        <h2>FinTrack</h2>
+
+        <a href="/dashboard">Dashboard</a>
+        <a href="/market">Market</a>
+        <a href="/portfolio" class="active">Portfolio</a>
+        <a href="/logout">Logout</a>
+    </div>
+
+    <div class="main-content">
+
+        <h1>My Portfolio</h1>
+
+        <!-- Add stock ke baad success/error message -->
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <p>{{ message }}</p>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Portfolio totals -->
+        <div class="portfolio-summary">
+
+            <div class="card">
+                <p>Total Invested</p>
+                <h2>{{ total_invested|inr }}</h2>
+            </div>
+
+            <div class="card">
+                <p>Current Value</p>
+                <h2>{{ total_current_value|inr if priced_count else "N/A" }}</h2>
+            </div>
+
+            <div class="card">
+                <p>Profit / Loss</p>
+                <p>{{ "%.2f"|format(total_profit_loss_percent) ~ "%" if priced_count else "N/A" }}</p>
+            </div>
+
+        </div>
+        {% if fallback_symbols %}
+            <p>Current prices unavailable for {{ fallback_symbols|join(", ") }}; those holdings are excluded from totals.</p>
+        {% endif %}
+
+        <!-- Add Stock Form -->
+        <div class="card">
+            <h2>Add Stock</h2>
+
+            <form
+                action="{{ url_for('portfolio.add_stock') }}"
+                method="POST"
+            >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <label for="symbol">Select Stock</label>
+
+                <select id="symbol" name="symbol" required>
+                    <option value="">Choose a stock</option>
+
+                    {% for symbol, stock in stocks.items() %}
+                        <option value="{{ symbol }}" data-price="{{ stock.price if stock.price else '' }}">
+                            {{ symbol }} — {{ stock.name }}
+                            ({{ stock.price|inr if stock.price else "Quote unavailable" }})
+                        </option>
+                    {% endfor %}
+                </select>
+                <p id="marketPriceText"></p>
+                <label for="quantity">Quantity</label>
+
+                <input
+                    type="number"
+                    id="quantity"
+                    name="quantity"
+                    min="1"
+                    placeholder="Example: 10"
+                    required
+                >
+
+                <label for="buy_price">Buying Price Per Share</label>
+
+                <input
+                    type="number"
+                    id="buy_price"
+                    name="buy_price"
+                    min="0.01"
+                    step="0.01"
+                    placeholder="Example: 3500"
+                    required
+                >
+
+                <button type="submit">Add to Portfolio</button>
+
+            </form>
+        </div>
+
+        <!-- Holdings Table -->
+        <div class="card">
+            <h2>My Holdings</h2>
+
+            {% if holdings %}
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Stock</th>
+                            <th>Quantity</th>
+                            <th>Buy Price</th>
+                            <th>Current Price</th>
+                            <th>Invested</th>
+                            <th>Current Value</th>
+                            <th>Profit / Loss</th>
+                            <th>Return %</th>
+                            <th>Action</th>
+                            <th>Manage</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for holding in holdings %}
+                            <tr>
+                                <td>
+                                    <strong>{{ holding.symbol }}</strong><br>
+                                    <small>{{ holding.company_name }}</small>
+                                </td>
+
+                                <td>{{ holding.quantity }}</td>
+
+                                <td>
+                                    {{ holding.buy_price|inr }}
+                                </td>
+
+                                <td>
+                                    {{ holding.current_price|inr if holding.price_available else "N/A" }}
+                                </td>
+
+                                <td>
+                                    {{ holding.invested_value|inr if holding.price_available else "N/A" }}
+                                </td>
+
+                                <td>
+                                    {{ holding.current_value|inr if holding.price_available else "N/A" }}
+                                </td>
+                                <td>
+                                    {{ "%.2f"|format(holding.profit_loss_percent) ~ "%" if holding.price_available else "N/A" }}
+                                </td>
+                                <td>
+                                    {{ holding.profit_loss|inr if holding.price_available else "N/A" }}
+                                </td>
+                                <td>
+
+                                    <form 
+                                    action="{{ url_for('portfolio.update_stock', holding_id=holding.id) }}"
+                                    method="POST"
+                                    >
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input
+                                    type="number"
+                                    name="quantity"
+                                    value="{{ holding.quantity }}"
+                                    min="1"
+                                    required
+                                    >
+                                    <input
+                                    type="number"
+                                    name="buy_price"
+                                    value="{{ holding.buy_price }}"
+                                    min="0.01"
+                                    step="0.01"
+                                    required
+                                    >
+                                    <button type="submit">Update</button>
+                                </form>
+                                <form
+                                action="{{ url_for('portfolio.delete_stock', holding_id=holding.id) }}"
+                                method="POST"
+                                onsubmit="return confirm('Remove {{ holding.symbol }} from your portfolio?');"
+                                >
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit">Remove</button>
+                            </form>
+                        </td>
+                            </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+            {% else %}
+                <p>No stocks added yet. Add your first stock above.</p>
+            {% endif %}
+        </div>
+
+    </div>
+    <script>
+    const stockSelect = document.getElementById("symbol");
+    const buyPriceInput = document.getElementById("buy_price");
+    const marketPriceText = document.getElementById("marketPriceText");
+
+    stockSelect.addEventListener("change", function () {
+        const selectedOption = stockSelect.options[stockSelect.selectedIndex];
+        const currentPrice = selectedOption.getAttribute("data-price");
+
+        if (currentPrice) {
+            marketPriceText.textContent =
+                "Current provider quote: ₹" + currentPrice;
+
+            buyPriceInput.value = currentPrice;
+        } else {
+            marketPriceText.textContent = "";
+            buyPriceInput.value = "";
+        }
+    });
+</script>
+<script src="{{ url_for('static', filename='js/mobile-nav.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<title>FinTrack Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet" href="/static/css/dashboard.css">
+
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="/static/js/app-shell.js"></script>
+
+</head>
+
+
+<body>
+
+<header class="mobile-header">
+    <button id="mobileMenuButton" class="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
+    <a class="mobile-brand" href="/dashboard">FinTrack</a>
+    <div class="mobile-header-actions">
+        <a class="mobile-header-icon" href="/notifications" aria-label="Notifications">🔔</a>
+        <button id="mobileThemeToggle" class="mobile-header-icon" type="button" aria-label="Change theme">☾</button>
+    </div>
+</header>
+
+<div id="mobileNavOverlay" class="mobile-nav-overlay" hidden></div>
+
+<aside id="mobileNavDrawer" class="mobile-nav-drawer" aria-hidden="true">
+    <div class="mobile-drawer-header">
+        <a class="mobile-brand" href="/dashboard">FinTrack</a>
+        <button id="mobileNavClose" class="mobile-drawer-close" type="button" aria-label="Close navigation">×</button>
+    </div>
+    <nav class="mobile-nav-groups" aria-label="Mobile navigation">
+        <a class="mobile-nav-link active" href="/dashboard">⌂ <span>Dashboard</span></a>
+        <details open>
+            <summary>◌ <span>Money</span><b>⌄</b></summary>
+            <a href="/expenses">Expenses</a><a href="/goals">Goals</a>
+        </details>
+        <details>
+            <summary>▣ <span>Investments</span><b>⌄</b></summary>
+            <a href="/portfolio">Portfolio</a><a href="/market">Market</a><a href="/watchlist">Watchlist</a><a href="/risk">Risk Analysis</a>
+        </details>
+        <details>
+            <summary>⌁ <span>Insights &amp; Tools</span><b>⌄</b></summary>
+            <a href="/reports">Reports</a><a href="/learning">Learning Hub</a><a href="/chatbot">Assistant</a>
+        </details>
+        <details>
+            <summary>● <span>Account</span><b>⌄</b></summary>
+            <a href="/profile">Profile</a><a href="/settings">Settings</a>
+        </details>
+        <a class="mobile-nav-link mobile-logout" href="/logout">↪ <span>Logout</span></a>
+    </nav>
+</aside>
+
+
+<div class="sidebar">
+
+
+<h2>
+FinTrack
+</h2>
+
+
+<a href="/dashboard" class="active">
+Dashboard
+</a>
+
+<a href="/portfolio">
+    Portfolio
+</a>
+
+<a href="/trading">
+    Paper Trading
+</a>
+
+<a href="/market">
+    Market
+</a>
+
+<a href="/watchlist">
+    Watchlist
+</a>
+
+<a href="/reports">
+Reports
+</a>
+
+<a href="/profile">
+    Profile
+</a>
+
+<a href="/expenses">
+    Expenses
+</a>
+
+<a href="/goals">
+    Goals
+</a>
+
+<a href="/risk">
+    Risk Analysis
+</a>
+
+<a href="/learning">
+    Learning Hub
+</a>
+
+<a href="/chatbot">
+    Assistant
+</a>
+
+<a href="/settings">
+    Settings
+</a>
+
+<a href="/logout">
+Logout
+</a>
+
+
+</div>
+
+
+
+
+<div class="main">
+
+
+<div class="dashboard-top">
+
+    <h1>
+        Welcome {{session.user_name}}
+    </h1>
+
+    <div class="dashboard-actions">
+
+        <button
+            id="aiWidgetButton"
+            class="ai-widget-button"
+            type="button"
+            title="Open FinTrack AI"
+            aria-label="Open FinTrack AI"
+        >
+            <span class="ai-widget-icon">✦</span>
+            <span class="ai-widget-pulse"></span>
+        </button>
+
+        <!-- Notification Bell -->
+        <div class="notification-wrapper">
+
+            <button
+                id="notificationBtn"
+                class="icon-button"
+                type="button"
+                title="Notifications">
+
+                🔔
+
+                <span
+                    id="notificationBadge"
+                    class="notification-badge">
+                    3
+                </span>
+
+            </button>
+
+
+            <div
+                id="notificationPanel"
+                class="notification-panel">
+
+                <div class="notification-item">
+
+                    <span>📈</span>
+
+                    <div>
+                        <strong>TCS</strong>
+                        <p>Price increased by 1.42%</p>
+                    </div>
+
+                </div>
+
+
+                <div class="notification-item">
+
+                    <span>💰</span>
+
+                    <div>
+                        <strong>Portfolio</strong>
+                        <p>Your portfolio is in profit.</p>
+                    </div>
+
+                </div>
+
+
+                <div class="notification-item">
+
+                    <span>⚠️</span>
+
+                    <div>
+                        <strong>INFY</strong>
+                        <p>Price decreased by 1.10%</p>
+                    </div>
+
+                    <a href="/notifications" class="view-notifications">
+                        View All Notifications →
+                    </a>
+                </div>
+            
+            </div>
+
+        </div>
+
+
+        <!-- Moon / Sun -->
+        <button
+            id="themeToggle"
+            class="icon-button"
+            type="button"
+            title="Change Theme">
+
+            🌙
+
+        </button>
+
+    </div>
+
+</div>
+
+<section
+    id="aiQuickChat"
+    class="ai-quick-chat"
+    aria-label="FinTrack AI quick chat"
+    aria-hidden="true"
+>
+    <div class="ai-chat-header">
+        <div class="ai-chat-brand">
+            <span class="ai-chat-avatar">✦</span>
+            <div>
+                <strong>FinTrack AI</strong>
+                <small>Your Financial Assistant <span class="ai-online-dot"></span> Online</small>
+            </div>
+        </div>
+        <button id="aiChatClose" class="ai-chat-close" type="button" aria-label="Close FinTrack AI">×</button>
+    </div>
+
+    <div id="aiChatMessages" class="ai-chat-messages">
+        <div class="ai-message ai-message-bot">
+            Hi! I'm FinTrack AI 👋<br>
+            Ask me a quick financial question.
+        </div>
+    </div>
+
+    <div class="ai-quick-label">Quick questions</div>
+    <div class="ai-quick-questions">
+        <button type="button" data-ai-question="How much did I save?">💰 Savings</button>
+        <button type="button" data-ai-question="What's my portfolio value?">📈 Portfolio</button>
+        <button type="button" data-ai-question="What's my risk level?">⚠️ Risk</button>
+        <button type="button" data-ai-question="How is my goal progressing?">🎯 Goals</button>
+        <button type="button" data-ai-question="Explain SIP">📚 Explain SIP</button>
+        <button type="button" data-ai-question="How can I save more?">💡 Advice</button>
+    </div>
+
+    <form id="aiQuickChatForm" class="ai-chat-input-row" method="post" action="{{ url_for('chatbot.chatbot_page') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input id="aiChatInput" name="question" type="text" autocomplete="off" placeholder="Ask FinTrack AI..." aria-label="Ask FinTrack AI">
+        <button type="submit" aria-label="Send question">➤</button>
+    </form>
+</section>
+
+
+
+<div class="cards">
+
+
+<div class="box">
+
+<h3>
+Total Invested
+</h3>
+
+<h2>
+{{ total_invested|inr }}
+</h2>
+
+<p class="green">
++4.8%
+</p>
+
+</div>
+
+
+
+<div class="box">
+
+<h3>
+Current Portfolio Value
+</h3>
+
+<h2>
+{{ total_current|inr if not unpriced_symbols or total_current else "N/A" }}
+</h2>
+
+<p class="green">
+{{ total_profit_loss|inr }}
+</p>
+
+</div>
+
+
+
+<div class="box">
+
+<h3>
+Risk Level
+</h3>
+
+<h2>
+Medium
+</h2>
+
+<p>
+Balanced
+</p>
+
+</div>
+
+<div class="box health-score-box">
+
+<h3>
+Financial Health
+</h3>
+
+<h2>
+{{ health_score }}/100
+</h2>
+
+<p class="green">
+{{ health_level }}
+</p>
+
+</div>
+
+
+</div>
+
+{% if unpriced_symbols %}
+<p class="alert-line">Prices unavailable for {{ unpriced_symbols|join(", ") }}; those holdings are excluded from portfolio totals.</p>
+{% endif %}
+
+<div class="dashboard-insights">
+    <div class="insight-card">
+        <span class="insight-label">Savings health</span>
+        <h2>{{ savings|inr }}</h2>
+        <span class="insight-metric">{{ "%.1f"|format(savings_rate) }}%</span>
+        <div class="progress-track"><span class="savings-progress" data-width="{{ [savings_rate, 100]|min }}"></span></div>
+        <p>Estimated monthly savings and savings rate from your FinTrack records.</p>
+    </div>
+
+    <div class="insight-card alert-insight">
+        <div class="insight-heading">
+            <div>
+                <span class="insight-label">Smart alerts</span>
+                <h2>{{ alerts|length }} item{% if alerts|length != 1 %}s{% endif %}</h2>
+            </div>
+            <span class="alert-bell">!</span>
+        </div>
+
+        {% for alert in alerts %}
+        <p class="alert-line">{{ alert }}</p>
+        {% endfor %}
+    </div>
+</div>
+
+
+
+
+<div class="market">
+
+
+<h2>
+Market Overview
+</h2>
+
+
+<div id="stocks">
+
+Loading market...
+
+</div>
+
+
+</div>
+
+
+
+
+
+<div class="chart-box">
+
+
+<h2>
+Portfolio Performance
+</h2>
+
+
+<canvas id="chart"></canvas>
+
+
+</div>
+
+
+
+</div>
+
+
+
+    <script src="/static/js/dashboard.js">
+        
+    </script>
+
+</body>
+
+</html>

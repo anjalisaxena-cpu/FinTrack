@@ -1,0 +1,7 @@
+Flask==3.1.3
+Werkzeug==3.1.3
+python-dotenv==1.1.1
+upstox-python-sdk
+Flask-WTF>=1.2.2,<2
+Flask-Limiter>=3.12,<5
+cryptography>=44,<47

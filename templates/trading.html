@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paper Trading | FinTrack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        body { background: #0b1220; }
+        .trading-layout { display: grid; grid-template-columns: 1.5fr 0.9fr; gap: 22px; margin: 24px; }
+        .market-panel, .side-panel, .summary-card, .form-card, .table-card { background: rgba(17, 26, 42, 0.9); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; box-shadow: 0 15px 30px rgba(0,0,0,0.18); }
+        .market-panel { padding: 18px; }
+        .stock-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+        .stock-name { font-size: 1.8rem; font-weight: 700; }
+        .stock-price { font-size: 2.2rem; font-weight: 800; }
+        .price-up { color: #6fe7a4; }
+        .price-down { color: #ff7d7d; }
+        .chart-wrap { height: 360px; margin-top: 12px; }
+        #tradingChart { width: 100%; height: 100%; }
+        .chart-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; color: #a7b7d1; font-size: 0.85rem; }
+        .chart-controls select { background: #111a2a; border: 1px solid rgba(255,255,255,0.12); color: #fff; padding: 7px 9px; border-radius: 6px; }
+        .market-watch { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-top: 18px; }
+        .watch-card { padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); }
+        .watch-card strong { display: block; font-size: 1rem; }
+        .watch-card small { display: block; color: #a7b7d1; margin-bottom: 4px; }
+        .watch-card .value { font-size: 1.25rem; }
+        .summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 12px; }
+        .summary-card { padding: 14px; }
+        .summary-card h4 { margin: 0 0 10px; color: #dce5f5; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+        .summary-card .num { font-size: 1.7rem; font-weight: 700; }
+        .side-panel { padding: 18px; }
+        .symbol-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .symbol-pills a { text-decoration: none; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); color: #dfe8f6; }
+        .symbol-pills a.active { background: linear-gradient(135deg, #6f63ff, #4bc2d5); border-color: transparent; }
+        .trade-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+        .field { display: flex; flex-direction: column; gap: 7px; }
+        .field label { font-size: 0.8rem; color: #b9c6d8; }
+        .field input, .field select { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.09); color: #fff; border-radius: 10px; padding: 10px 12px; }
+        .trade-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+        .action-btn { border: none; border-radius: 12px; padding: 12px; font-weight: 700; cursor: pointer; }
+        .buy-btn { background: linear-gradient(135deg, #4ecf7a, #29a865); color: #09220d; }
+        .sell-btn { background: linear-gradient(135deg, #ff7d7d, #cf4e4e); color: white; }
+        .table-card { margin-top: 20px; padding: 18px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.06); text-align: left; }
+        .positive { color: #71ef9d; }
+        .negative { color: #ff8e8e; }
+        @media (max-width: 900px) { .trading-layout { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <script src="{{ url_for('static', filename='js/app-shell.js') }}"></script>
+    <div class="sidebar">
+        <h2>📈 FinTrack</h2>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/portfolio">Portfolio</a>
+        <a href="/market">Market</a>
+        <a href="/watchlist">Watchlist</a>
+        <a href="/trading" class="active">Paper Trading</a>
+        <a href="/logout">Logout</a>
+    </div>
+
+    <div class="main" style="padding: 24px;">
+        <div class="dashboard-top">
+            <h1>Paper Trading Desk</h1>
+            <div class="dashboard-actions">
+                {% if has_upstox_token %}
+                    <form method="post" action="{{ url_for('upstox.disconnect') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="icon-button" type="submit">Disconnect Upstox</button>
+                    </form>
+                {% else %}
+                    <a class="icon-button" href="{{ url_for('upstox.connect') }}">Connect Upstox</a>
+                {% endif %}
+                <div class="icon-button" style="display:flex; align-items:center; justify-content:center;">{{ balance|inr }}</div>
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert-message" style="margin: 12px 0;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if not stock.is_live %}
+            <div class="alert-message" id="liveQuoteBanner" role="status">No live quote is available for {{ selected_symbol }}. Orders are disabled until a live quote is available. <a href="{{ url_for('upstox.connect') }}">{{ "Reconnect" if has_upstox_token else "Connect" }} Upstox</a></div>
+        {% else %}
+            <div class="alert-message" id="liveQuoteBanner" role="status" hidden></div>
+        {% endif %}
+
+        <div class="trading-layout">
+            <section class="market-panel">
+                <div class="stock-header">
+                    <div>
+                        <div class="eyebrow">Selected stock</div>
+                        <div class="stock-name">{{ selected_symbol }}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div class="stock-price {% if stock.change >= 0 %}price-up{% else %}price-down{% endif %}">{{ stock.price|inr if stock.price else "N/A" }}</div>
+                        <div id="selectedChange" class="{% if stock.change >= 0 %}price-up{% else %}price-down{% endif %}">{{ "%+.2f"|format(stock.get('change_percent', 0)) }}%</div>
+                    </div>
+                </div>
+                <div class="symbol-pills">
+                    {% for symbol in market.keys()|list %}
+                        <a href="{{ url_for('trading.trading_page', symbol=symbol) }}" class="{% if symbol == selected_symbol %}active{% endif %}">{{ symbol }}</a>
+                    {% endfor %}
+                </div>
+                <div class="market-status"><span class="status-dot"></span> <span id="feedStatus">{{ stock.source }} • {{ interval|upper }}</span> <span id="marketUpdate">{{ stock.market_status }}</span></div>
+                <div class="chart-controls">
+                    <label for="chartResolution">Candlestick interval</label>
+                    <select id="chartResolution">
+                        <option value="history">1-minute history</option>
+                        <option value="1000" selected>Live • 1-second ticks</option>
+                        <option value="100">100-ms ticks</option>
+                        <option value="10">10-ms ticks</option>
+                    </select>
+                    <span id="tickStatus">Starting live exchange tick feed…</span>
+                </div>
+                <div class="chart-wrap">
+                    <div id="tradingChart"></div>
+                </div>
+
+                <div class="market-watch">
+                    {% for symbol, quote in market.items() %}
+                    <div class="watch-card" data-symbol="{{ symbol }}">
+                        <small>{{ symbol }}</small>
+                        <strong>{{ quote.name[:12] }}</strong>
+                        <div class="value market-price {% if quote.change >= 0 %}price-up{% else %}price-down{% endif %}">{{ quote.price|inr if quote.price else "N/A" }}</div>
+                        <small class="market-change {% if quote.change >= 0 %}price-up{% else %}price-down{% endif %}">{{ "%+.2f"|format(quote.get('change_percent', 0)) }}%</small>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <aside class="side-panel">
+                <div class="summary-grid">
+                    <div class="summary-card">
+                        <h4>Balance</h4>
+                        <div class="num" id="balanceValue">{{ balance|inr }}</div>
+                    </div>
+                    <div class="summary-card">
+                        <h4>Portfolio</h4>
+                        <div class="num" id="portfolioValue">{{ total_current|inr if portfolio_price_available else "N/A" }}</div>
+                    </div>
+                    <div class="summary-card">
+                        <h4>P&L</h4>
+                        <div class="num {% if total_pnl >= 0 %}positive{% else %}negative{% endif %}" id="portfolioPnl">{{ total_pnl|inr if portfolio_price_available else "N/A" }}</div>
+                        <small id="portfolioPnlPercent">{{ "%+.2f"|format((total_pnl / total_invested * 100) if total_invested else 0) ~ "%" if portfolio_price_available else "N/A" }}</small>
+                    </div>
+                    <div class="summary-card">
+                        <h4>Risk</h4>
+                        <div class="num">{{ 'Balanced' if total_pnl >= 0 else 'Watchlist' }}</div>
+                    </div>
+                </div>
+
+                <form method="POST" action="{{ url_for('trading.buy_stock') }}" style="margin-top: 18px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <h3>Quick Buy</h3>
+                    <input type="hidden" name="symbol" value="{{ selected_symbol }}">
+                    <div class="trade-form-grid">
+                        <div class="field">
+                            <label>Quantity</label>
+                            <input type="number" name="quantity" min="1" value="10" required>
+                        </div>
+                    </div>
+                    <div class="trade-buttons">
+                        <button class="action-btn buy-btn live-order" type="submit" {% if not stock.is_live %}disabled{% endif %}>BUY</button>
+                    </div>
+                </form>
+
+                <form method="POST" action="{{ url_for('trading.sell_stock') }}" style="margin-top: 18px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <h3>Quick Sell</h3>
+                    <input type="hidden" name="symbol" value="{{ selected_symbol }}">
+                    <div class="trade-form-grid">
+                        <div class="field">
+                            <label>Quantity</label>
+                            <input type="number" name="quantity" min="1" value="5" required>
+                        </div>
+                    </div>
+                    <div class="trade-buttons">
+                        <button class="action-btn sell-btn live-order" type="submit" {% if not stock.is_live %}disabled{% endif %}>SELL</button>
+                    </div>
+                </form>
+
+                <form method="POST" action="{{ url_for('trading.start_timed_trade') }}" style="margin-top: 18px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <h3>Timed Paper Trade</h3>
+                    <input type="hidden" name="symbol" value="{{ selected_symbol }}">
+                    <div class="trade-form-grid">
+                        <div class="field">
+                            <label>Direction</label>
+                            <select name="trade_type">
+                                <option value="BUY">BUY</option>
+                                <option value="SELL">SELL</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>Quantity</label>
+                            <input type="number" name="quantity" min="1" value="10" required>
+                        </div>
+                        <p>The server records the entry price from the live quote when the trade starts.</p>
+                        <div class="field">
+                            <label>Duration</label>
+                            <select name="duration_minutes">
+                                <option value="1">1 minute</option>
+                                <option value="5">5 minutes</option>
+                                <option value="15" selected>15 minutes</option>
+                                <option value="30">30 minutes</option>
+                                <option value="60">1 hour</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="trade-buttons">
+                        <button class="action-btn buy-btn live-order" type="submit" style="grid-column: 1 / -1;" {% if not stock.is_live %}disabled{% endif %}>START TIMED TRADE</button>
+                    </div>
+                </form>
+            </aside>
+        </div>
+
+        <div class="table-card">
+            <h2>Active Timed Trades</h2>
+            <table>
+                <thead><tr><th>Started</th><th>Symbol</th><th>Direction</th><th>Qty</th><th>Entry</th><th>Expires</th></tr></thead>
+                <tbody>
+                    {% for trade in active_trades %}
+                    <tr><td>{{ trade.start_time }}</td><td>{{ trade.symbol }}</td><td>{{ trade.trade_type }}</td><td>{{ trade.quantity }}</td><td>{{ trade.entry_price|inr }}</td><td>{{ trade.end_time }}</td></tr>
+                    {% else %}
+                    <tr><td colspan="6">No active timed trades.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-card">
+            <h2>Portfolio Holdings</h2>
+            {% if holdings %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Qty</th>
+                        <th>Avg Buy</th>
+                        <th>LTP</th>
+                        <th>Value</th>
+                        <th>P&L</th>
+                        <th>P&L %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for holding in holdings %}
+                    <tr id="holding-{{ holding.symbol }}">
+                        <td>{{ holding.symbol }}</td>
+                        <td>{{ holding.quantity }}</td>
+                        <td>{{ holding.avg_buy_price|inr }}</td>
+                        <td class="holding-price">{{ holding.current_price|inr if holding.price_available else "N/A" }}</td>
+                        <td class="holding-value">{{ holding.current_value|inr if holding.price_available else "N/A" }}</td>
+                        <td class="holding-pnl {% if holding.pnl is not none and holding.pnl >= 0 %}positive{% elif holding.pnl is not none %}negative{% endif %}">{{ holding.pnl|inr if holding.price_available else "N/A" }}</td>
+                        <td class="holding-pnl-percent {% if holding.pnl is not none and holding.pnl >= 0 %}positive{% elif holding.pnl is not none %}negative{% endif %}">{{ "%+.2f"|format(holding.pnl_percent) ~ "%" if holding.price_available else "N/A" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p>No paper trades yet. Start with a virtual buy order.</p>
+            {% endif %}
+        </div>
+
+        <div class="table-card">
+            <h2>Trade History</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Stock</th>
+                        <th>Type</th>
+                        <th>Qty</th>
+                        <th>Price</th>
+                    </tr>
+                </thead>
+                <tbody id="tradeHistory">
+                    {% for txn in history %}
+                    <tr>
+                        <td>{{ txn.created_at }}</td>
+                        <td>{{ txn.symbol }}</td>
+                        <td>{{ txn.trade_type }}</td>
+                        <td>{{ txn.quantity }}</td>
+                        <td>{{ txn.price|inr }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5">No trades yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const candleData = {{ candles|tojson }};
+        const selectedSymbol = {{ selected_symbol|tojson }};
+        let chartResolution = '1000';
+        let lastTickId = 0;
+        let tickBuffer = [];
+        const liveCandles = new Map();
+        const chart = LightweightCharts.createChart(document.getElementById('tradingChart'), {
+            layout: { background: { color: '#111a2a' }, textColor: '#c1cee0' },
+            grid: { vertLines: { color: 'rgba(255,255,255,0.05)' }, horzLines: { color: 'rgba(255,255,255,0.08)' } },
+            timeScale: {
+                timeVisible: true,
+                secondsVisible: true,
+                tickMarkFormatter: (time) => {
+                    const date = new Date(Number(time) * 1000);
+                    return chartResolution === 'history'
+                        ? date.toLocaleTimeString()
+                        : `${date.toLocaleTimeString()}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+                },
+            },
+        });
+        const series = chart.addCandlestickSeries({
+            upColor: '#4ecf7a', downColor: '#ff7d7d', borderVisible: false,
+            wickUpColor: '#4ecf7a', wickDownColor: '#ff7d7d',
+        });
+        const setCandles = (items) => series.setData(items.map((item) => ({
+            time: item.time, open: item.open, high: item.high, low: item.low, close: item.close,
+        })).sort((left, right) => left.time - right.time));
+        const money = (value) => value === null || value === undefined || !Number.isFinite(Number(value))
+            ? 'N/A'
+            : `₹${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const csrfToken = {{ csrf_token()|tojson }};
+        const upstoxConnectUrl = {{ url_for('upstox.connect')|tojson }};
+        const setMovement = (element, value) => {
+            const movement = Number(value || 0);
+            element.textContent = `${movement >= 0 ? '+' : ''}${movement.toFixed(2)}%`;
+            element.classList.toggle('price-up', movement >= 0);
+            element.classList.toggle('price-down', movement < 0);
+        };
+        const renderTradeHistory = (items) => {
+            const body = document.getElementById('tradeHistory');
+            body.replaceChildren();
+            if (!items.length) {
+                const row = body.insertRow();
+                const cell = row.insertCell();
+                cell.colSpan = 5;
+                cell.textContent = 'No trades yet.';
+                return;
+            }
+            items.forEach((trade) => {
+                const row = body.insertRow();
+                [trade.created_at, trade.symbol, trade.trade_type, trade.quantity, money(trade.price)].forEach((value) => {
+                    row.insertCell().textContent = value;
+                });
+                row.classList.add(trade.trade_type === 'BUY' ? 'positive' : 'negative');
+            });
+        };
+        setCandles(candleData);
+        chart.timeScale().fitContent();
+        window.addEventListener('resize', () => {
+            const chartElement = document.getElementById('tradingChart');
+            chart.resize(chartElement.clientWidth, chartElement.clientHeight);
+        });
+
+        function tickCandles(ticks, bucketMilliseconds) {
+            const buckets = new Map();
+            ticks.forEach((tick) => {
+                const bucket = Math.floor(Number(tick.timestamp) * 1000 / bucketMilliseconds) * bucketMilliseconds;
+                const time = bucket / 1000;
+                const candle = buckets.get(time);
+                if (candle) {
+                    candle.high = Math.max(candle.high, tick.price);
+                    candle.low = Math.min(candle.low, tick.price);
+                    candle.close = tick.price;
+                } else {
+                    buckets.set(time, { time, open: tick.price, high: tick.price, low: tick.price, close: tick.price });
+                }
+            });
+            return [...buckets.values()].sort((left, right) => left.time - right.time);
+        }
+
+        function updateTickCandle(tick) {
+            const bucketMilliseconds = Number(chartResolution);
+            const bucket = Math.floor(Number(tick.timestamp) * 1000 / bucketMilliseconds) * bucketMilliseconds;
+            const time = bucket / 1000;
+            const candle = liveCandles.get(time);
+            if (candle) {
+                candle.high = Math.max(candle.high, tick.price);
+                candle.low = Math.min(candle.low, tick.price);
+                candle.close = tick.price;
+            } else {
+                liveCandles.set(time, { time, open: tick.price, high: tick.price, low: tick.price, close: tick.price });
+            }
+            const latest = [...liveCandles.values()].sort((left, right) => left.time - right.time).slice(-1)[0];
+            if (time >= latest.time) series.update(liveCandles.get(time));
+            if (liveCandles.size > 5000) liveCandles.delete(liveCandles.keys().next().value);
+        }
+
+        document.getElementById('chartResolution').addEventListener('change', (event) => {
+            chartResolution = event.target.value;
+            liveCandles.clear();
+            if (chartResolution === 'history') {
+                setCandles(candleData);
+                document.getElementById('tickStatus').textContent = 'Historical provider candles';
+            } else {
+                const bucketMilliseconds = Number(chartResolution);
+                const candles = tickCandles(tickBuffer, bucketMilliseconds);
+                liveCandles.clear();
+                candles.forEach((candle) => liveCandles.set(candle.time, candle));
+                series.setData(candles.length ? candles : candleData.map((item) => ({
+                    time: item.time, open: item.open, high: item.high, low: item.low, close: item.close,
+                })).sort((left, right) => left.time - right.time));
+                document.getElementById('tickStatus').textContent = candles.length
+                    ? `Exchange ticks • ${candles.length} candles`
+                    : 'Waiting for actual exchange ticks';
+            }
+            chart.timeScale().fitContent();
+        });
+
+        async function refreshLiveMarket() {
+            const response = await fetch(`/api/trading?symbol=${encodeURIComponent(selectedSymbol)}&interval=${encodeURIComponent({{ interval|tojson }})}`);
+            if (!response.ok) return;
+            const data = await response.json();
+            setCandles(data.candles);
+            document.querySelectorAll('.live-order').forEach((button) => { button.disabled = !data.selected.is_live; });
+            document.getElementById('liveQuoteBanner').hidden = Boolean(data.selected.is_live);
+            if (!data.selected.is_live) {
+                document.getElementById('liveQuoteBanner').innerHTML =
+                    `No live quote is available for ${selectedSymbol}. Orders are disabled until a live quote is available. <a href="${upstoxConnectUrl}">Connect or reconnect Upstox</a>`;
+            }
+            const selectedPrice = document.querySelector('.stock-price');
+            selectedPrice.textContent = money(data.selected.price);
+            selectedPrice.classList.toggle('price-up', data.selected.change >= 0);
+            selectedPrice.classList.toggle('price-down', data.selected.change < 0);
+            document.getElementById('balanceValue').textContent = money(data.balance);
+            document.getElementById('portfolioValue').textContent = data.portfolio_price_available ? money(data.total_current) : 'N/A';
+            const portfolioPnl = document.getElementById('portfolioPnl');
+            portfolioPnl.textContent = data.portfolio_price_available ? money(data.total_pnl) : 'N/A';
+            portfolioPnl.classList.toggle('positive', data.total_pnl >= 0);
+            portfolioPnl.classList.toggle('negative', data.total_pnl < 0);
+            const pnlPercent = document.getElementById('portfolioPnlPercent');
+            pnlPercent.textContent = data.portfolio_price_available
+                ? `${Number(data.total_pnl_percent || 0) >= 0 ? '+' : ''}${Number(data.total_pnl_percent || 0).toFixed(2)}%`
+                : 'N/A';
+            setMovement(document.getElementById('selectedChange'), data.selected.change_percent);
+            document.getElementById('feedStatus').textContent = `${data.selected.is_live ? 'LIVE' : 'DEMO'} • ${data.selected.source || 'Market fallback'} • {{ interval|upper }}`;
+            document.getElementById('marketUpdate').textContent = `${data.selected.market_status || 'Market status unavailable'} • ${data.selected.timestamp || ''}`;
+            Object.entries(data.market).forEach(([symbol, quote]) => {
+                const card = document.querySelector(`.watch-card[data-symbol="${symbol}"]`);
+                if (!card) return;
+                const price = card.querySelector('.market-price');
+                price.textContent = money(quote.price);
+                price.classList.toggle('price-up', quote.change >= 0);
+                price.classList.toggle('price-down', quote.change < 0);
+                setMovement(card.querySelector('.market-change'), quote.change_percent);
+            });
+            renderTradeHistory(data.history);
+            data.holdings.forEach((holding) => {
+                const row = document.getElementById(`holding-${holding.symbol}`);
+                if (!row) return;
+                row.querySelector('.holding-price').textContent = money(holding.current_price);
+                row.querySelector('.holding-value').textContent = money(holding.current_value);
+                const pnl = row.querySelector('.holding-pnl');
+                pnl.textContent = money(holding.pnl);
+                pnl.classList.toggle('positive', holding.pnl >= 0);
+                pnl.classList.toggle('negative', holding.pnl < 0);
+            });
+        }
+        async function refreshTicks() {
+            const response = await fetch(`/api/trading/ticks?symbol=${encodeURIComponent(selectedSymbol)}&after=${lastTickId}`);
+            if (!response.ok) return;
+            const data = await response.json();
+            data.ticks.forEach((tick) => {
+                lastTickId = Math.max(lastTickId, tick.id);
+                tickBuffer.push(tick);
+                if (tickBuffer.length > 5000) tickBuffer.shift();
+                if (chartResolution !== 'history') updateTickCandle(tick);
+            });
+            const quote = data.quote;
+            document.querySelectorAll('.live-order').forEach((button) => { button.disabled = !quote.is_live; });
+            document.getElementById('liveQuoteBanner').hidden = Boolean(quote.is_live);
+            if (!quote.is_live) {
+                document.getElementById('liveQuoteBanner').innerHTML =
+                    `No live quote is available for ${selectedSymbol}. Orders are disabled until a live quote is available. <a href="${upstoxConnectUrl}">Connect or reconnect Upstox</a>`;
+            }
+            const selectedPrice = document.querySelector('.stock-price');
+            selectedPrice.textContent = money(quote.price);
+            selectedPrice.classList.toggle('price-up', quote.change >= 0);
+            selectedPrice.classList.toggle('price-down', quote.change < 0);
+            setMovement(document.getElementById('selectedChange'), quote.change_percent);
+            document.getElementById('feedStatus').textContent = `${quote.is_live ? 'LIVE' : 'LAST QUOTE'} • ${quote.source || 'Quote unavailable'}`;
+            document.getElementById('marketUpdate').textContent = `${quote.market_status || 'Market status unavailable'} • ${quote.timestamp || ''}`;
+            document.getElementById('tickStatus').textContent = data.ticks.length
+                ? `Actual exchange ticks • ${tickBuffer.length} buffered`
+                : (quote.source === 'Upstox stream' && quote.is_live
+                    ? 'Connected • waiting for next exchange tick'
+                    : quote.source === 'Upstox OHLC V3'
+                        ? 'Upstox OHLC V3 quote • waiting for exchange ticks'
+                        : 'Waiting for exchange ticks • connect Upstox');
+            document.getElementById('portfolioValue').textContent = data.portfolio_price_available ? money(data.total_current) : 'N/A';
+            const pnl = document.getElementById('portfolioPnl');
+            pnl.textContent = data.portfolio_price_available ? money(data.total_pnl) : 'N/A';
+            pnl.classList.toggle('positive', data.total_pnl >= 0);
+            pnl.classList.toggle('negative', data.total_pnl < 0);
+            const percent = document.getElementById('portfolioPnlPercent');
+            percent.textContent = data.portfolio_price_available
+                ? `${Number(data.total_pnl_percent || 0) >= 0 ? '+' : ''}${Number(data.total_pnl_percent || 0).toFixed(2)}%`
+                : 'N/A';
+            data.holdings.forEach((holding) => {
+                const row = document.getElementById(`holding-${holding.symbol}`);
+                if (!row) return;
+                row.querySelector('.holding-price').textContent = money(holding.current_price);
+                row.querySelector('.holding-value').textContent = money(holding.current_value);
+                const holdingPnl = row.querySelector('.holding-pnl');
+                holdingPnl.textContent = money(holding.pnl);
+                holdingPnl.classList.toggle('positive', holding.pnl !== null && holding.pnl >= 0);
+                holdingPnl.classList.toggle('negative', holding.pnl !== null && holding.pnl < 0);
+                const holdingPnlPercent = row.querySelector('.holding-pnl-percent');
+                holdingPnlPercent.textContent = holding.pnl_percent === null
+                    ? 'N/A'
+                    : `${holding.pnl_percent >= 0 ? '+' : ''}${Number(holding.pnl_percent).toFixed(2)}%`;
+                holdingPnlPercent.classList.toggle('positive', holding.pnl_percent !== null && holding.pnl_percent >= 0);
+                holdingPnlPercent.classList.toggle('negative', holding.pnl_percent !== null && holding.pnl_percent < 0);
+            });
+        }
+
+        async function expireTimedTrades() {
+            const response = await fetch('/api/trading/expire', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken },
+            });
+            if (!response.ok) return;
+            const result = await response.json();
+            if (result.closed > 0) window.location.reload();
+        }
+
+        refreshTicks().catch(() => {});
+        setInterval(() => refreshTicks().catch(() => {}), 250);
+        setInterval(() => refreshLiveMarket().catch(() => {}), 15000);
+        expireTimedTrades().catch(() => {});
+        setInterval(() => expireTimedTrades().catch(() => {}), 30000);
+    </script>
+    <script src="{{ url_for('static', filename='js/mobile-nav.js') }}"></script>
+</body>
+</html>

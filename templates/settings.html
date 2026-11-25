@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings | FinTrack</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <style>
+        .settings-shell { width: min(1180px, 100%); }
+        .settings-header { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:28px; }
+        .settings-header h1 { margin:0 0 8px; font-size:clamp(34px, 5vw, 54px); font-weight:400; letter-spacing:-1.5px; }
+        .settings-header p { margin:0; color:#9aa8b8; font:14px/1.5 'Segoe UI',sans-serif; }
+        .settings-layout { display:grid; grid-template-columns:235px minmax(0,1fr); gap:22px; align-items:start; }
+        .settings-nav { padding:10px; border:1px solid rgba(255,255,255,.11); border-radius:16px; background:rgba(255,255,255,.075); }
+        .settings-nav button { display:flex; align-items:center; gap:11px; width:100%; margin:3px 0; padding:12px 13px; border:1px solid transparent; border-radius:10px; background:transparent; color:#9aa8b8; cursor:pointer; text-align:left; font:13px 'Segoe UI',sans-serif; transition:.2s; }
+        .settings-nav button:hover, .settings-nav button.active { border-color:rgba(181,243,106,.2); background:rgba(181,243,106,.09); color:#b5f36a; transform:none; box-shadow:none; }
+        .settings-nav button span { width:22px; text-align:center; font-size:17px; }
+        .settings-panel { display:none; animation:settingsIn .25s ease both; }
+        .settings-panel.active { display:block; }
+        .settings-card { margin:0 0 18px; padding:25px; }
+        .settings-card h2 { margin:0 0 8px; font-size:22px; }
+        .settings-card > p { margin:0 0 22px; }
+        .settings-card h3 { margin:24px 0 13px; color:#dce8f3; font:600 13px 'Segoe UI',sans-serif; }
+        .settings-card h3:first-child { margin-top:0; }
+        .setting-row { display:flex; align-items:center; justify-content:space-between; gap:20px; min-height:59px; padding:12px 0; border-bottom:1px solid rgba(255,255,255,.08); }
+        .setting-row:last-child { border-bottom:0; }
+        .setting-copy strong, .setting-copy small { display:block; }
+        .setting-copy strong { color:#edf4fa; font:14px 'Segoe UI',sans-serif; }
+        .setting-copy small { margin-top:4px; color:#8f9daf; font:11px/1.4 'Segoe UI',sans-serif; }
+        .toggle { position:relative; flex:0 0 auto; width:43px; height:24px; }
+        .toggle input { position:absolute; opacity:0; width:0; height:0; }
+        .toggle-track { position:absolute; inset:0; border-radius:20px; background:#334456; cursor:pointer; transition:.2s; }
+        .toggle-track::after { position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#aab8c7; content:''; transition:.2s; }
+        .toggle input:checked + .toggle-track { background:#4e9b75; box-shadow:0 0 14px rgba(181,243,106,.2); }
+        .toggle input:checked + .toggle-track::after { transform:translateX(19px); background:#b5f36a; }
+        .theme-options { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
+        .theme-option { display:flex; align-items:center; gap:12px; min-height:68px; margin:0; padding:15px; border:1px solid rgba(255,255,255,.12); border-radius:12px; background:rgba(255,255,255,.06); color:#e7f1f8; cursor:pointer; font:13px 'Segoe UI',sans-serif; transition:.2s; }
+        .theme-option:hover, .theme-option.selected { border-color:#b5f36a; background:rgba(181,243,106,.1); transform:translateY(-2px); box-shadow:0 10px 22px rgba(0,0,0,.12); }
+        .theme-icon { font-size:22px; }
+        .preference-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 24px; }
+        .preference-field label { display:block; margin-bottom:7px; color:#9aa8b8; font:11px 'Segoe UI',sans-serif; letter-spacing:.4px; }
+        .preference-field input, .preference-field select { width:100%; margin:0; padding:12px; border:1px solid rgba(255,255,255,.12); border-radius:9px; background:rgba(2,12,25,.38); color:#eff6fb; }
+        .estimate-note { margin:16px 0 0; padding:11px 13px; border-left:2px solid #ffbd72; background:rgba(255,189,114,.06); color:#c5b08e; font:11px/1.5 'Segoe UI',sans-serif; }
+        .account-badge { display:flex; align-items:center; gap:13px; margin-bottom:20px; padding:15px; border:1px solid rgba(99,216,194,.18); border-radius:12px; background:rgba(99,216,194,.06); }
+        .account-avatar { display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:#63d8c2; color:#07111f; font:700 15px 'Segoe UI',sans-serif; }
+        .account-badge strong, .account-badge small { display:block; }.account-badge strong { color:#eef7fb; font:14px 'Segoe UI',sans-serif; }.account-badge small { margin-top:3px; color:#9aa8b8; font:11px 'Segoe UI',sans-serif; }
+        .action-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }.settings-action { padding:10px 14px; border:1px solid rgba(255,255,255,.13); border-radius:9px; background:rgba(255,255,255,.06); color:#cbd8e4; cursor:pointer; font:12px 'Segoe UI',sans-serif; }.settings-action:hover { border-color:#63d8c2; color:#63d8c2; transform:translateY(-1px); }.settings-action.danger { color:#ff9aa6; border-color:rgba(255,135,150,.22); }.settings-action.danger:hover { border-color:#ff8796; background:rgba(255,135,150,.08); }
+        .save-preferences { margin-top:20px; padding:12px 18px; border:0; border-radius:9px; background:#b5f36a; color:#14200e; cursor:pointer; font:700 13px 'Segoe UI',sans-serif; }.save-preferences:hover { background:#d0ff91; }
+        .settings-toast { position:fixed; right:24px; bottom:24px; z-index:30; padding:13px 17px; border:1px solid rgba(181,243,106,.4); border-radius:10px; background:#122b30; color:#b5f36a; box-shadow:0 15px 35px rgba(0,0,0,.3); font:13px 'Segoe UI',sans-serif; opacity:0; transform:translateY(10px); pointer-events:none; transition:.2s; }.settings-toast.show { opacity:1; transform:translateY(0); }
+        @keyframes settingsIn { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:none; } }
+        body.light-mode .settings-nav, body.light-mode .settings-card { background:rgba(255,255,255,.78); } body.light-mode .setting-copy strong, body.light-mode .theme-option { color:#07111f; } body.light-mode .preference-field input, body.light-mode .preference-field select { background:#fff; color:#07111f; }
+        @media (max-width:800px) { .settings-layout { grid-template-columns:1fr; }.settings-nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }.settings-header { align-items:flex-start; flex-direction:column; }.preference-grid, .theme-options { grid-template-columns:1fr; } }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <h2>📈 FinTrack</h2>
+        <a href="/dashboard">Dashboard</a><a href="/portfolio">Portfolio</a><a href="/market">Market</a><a href="/watchlist">Watchlist</a><a href="/reports">Reports</a><a href="/profile">Profile</a><a href="/expenses">Expenses</a><a href="/goals">Goals</a><a href="/risk">Risk Analysis</a><a href="/learning">Learning Hub</a><a href="/chatbot">Assistant</a><a href="/settings" class="active">Settings</a><a href="/logout">Logout</a>
+    </aside>
+
+    <main class="main settings-shell">
+        <header class="settings-header"><div><p class="eyebrow">PERSONAL CONTROL CENTER</p><h1>Settings</h1><p>Shape how FinTrack supports your financial journey.</p></div><button class="icon-button" id="topThemeToggle" type="button" title="Change theme">☾</button></header>
+        <div class="settings-layout">
+            <nav class="settings-nav" aria-label="Settings categories">
+                <button class="active" data-panel="account"><span>👤</span> Account</button><button data-panel="appearance"><span>◐</span> Appearance</button><button data-panel="notifications"><span>🔔</span> Notifications</button><button data-panel="financial"><span>🎯</span> Financial plan</button><button data-panel="ai"><span>✦</span> AI preferences</button><button data-panel="learning"><span>▤</span> Learning</button><button data-panel="privacy"><span>🔒</span> Privacy & security</button><button data-panel="reports"><span>▥</span> Data & reports</button>
+            </nav>
+
+            <section>
+                <div class="settings-panel active" id="account"><div class="settings-card"><p class="eyebrow">ACCOUNT SETTINGS</p><h2>Your FinTrack account</h2><p>Keep your account details clear and up to date.</p><div class="account-badge"><span class="account-avatar">{{ (session.user_name or 'U')[:1]|upper }}</span><div><strong>{{ session.user_name or 'FinTrack user' }}</strong><small>Your personal finance workspace</small></div></div><div class="setting-row"><div class="setting-copy"><strong>Personal details</strong><small>Update your profile, income and insurance information.</small></div><a class="settings-action" href="/profile">Open profile →</a></div><div class="setting-row"><div class="setting-copy"><strong>Change password</strong><small>Password recovery is available through your security answer.</small></div><a class="settings-action" href="/forgot-password">Manage password →</a></div><div class="action-row"><a class="settings-action" href="/logout">Log out</a><button class="settings-action danger" type="button" data-toast="Account deletion is disabled in this demo to protect your data.">Delete account</button></div></div></div>
+
+                <div class="settings-panel" id="appearance"><div class="settings-card"><p class="eyebrow">APPEARANCE</p><h2>Make FinTrack feel like yours</h2><p>These preferences are saved in this browser and remain after login or logout.</p><h3>Theme preference</h3><div class="theme-options"><button id="darkModeButton" class="theme-option" type="button"><span class="theme-icon">☾</span><span><strong>Dark mode</strong><small>Focused, low-glare workspace</small></span></button><button id="lightModeButton" class="theme-option" type="button"><span class="theme-icon">☀</span><span><strong>Light mode</strong><small>Bright, high-clarity workspace</small></span></button></div><h3>Workspace comfort</h3><div class="setting-row"><div class="setting-copy"><strong>Compact dashboard view</strong><small>Fit more financial information on screen.</small></div><label class="toggle"><input id="compactToggle" type="checkbox"><span class="toggle-track"></span></label></div><div class="setting-row"><div class="setting-copy"><strong>Smooth animations</strong><small>Use subtle transitions and progress motion.</small></div><label class="toggle"><input id="animationToggle" type="checkbox" checked><span class="toggle-track"></span></label></div></div></div>
+
+                <div class="settings-panel" id="notifications"><div class="settings-card"><p class="eyebrow">NOTIFICATION PREFERENCES</p><h2>Choose what deserves your attention</h2><p>Keep useful reminders on and quiet the rest.</p>{% for key, label, text in [('goal','Goal reminders','Deadlines and progress updates'),('portfolio','Portfolio updates','Simulated price and performance movement'),('savings','Savings reminders','Monthly savings target nudges'),('expense','Expense alerts','Unusual spending patterns'),('risk','Risk alerts','Concentration and financial health changes'),('ai','AI recommendations','Personalized FinTrack suggestions'),('learning','Learning reminders','Recommended lessons and topics')] %}<div class="setting-row"><div class="setting-copy"><strong>{{ label }}</strong><small>{{ text }}</small></div><label class="toggle"><input type="checkbox" data-preference="{{ key }}" checked><span class="toggle-track"></span></label></div>{% endfor %}</div></div>
+
+                <div class="settings-panel" id="financial"><div class="settings-card"><p class="eyebrow">GOAL & FINANCIAL PREFERENCES</p><h2>Set your planning assumptions</h2><p>Use these values to make goal estimates more relevant to you.</p><div class="preference-grid"><div class="preference-field"><label for="savingsTarget">Monthly savings target (₹)</label><input id="savingsTarget" type="number" min="0" placeholder="5000"></div><div class="preference-field"><label for="reminderFrequency">Goal reminder frequency</label><select id="reminderFrequency"><option>Monthly</option><option>Weekly</option><option>Quarterly</option></select></div><div class="preference-field"><label for="returnAssumption">Expected return assumption (%)</label><input id="returnAssumption" type="number" min="0" max="100" step="0.1" value="8"></div><div class="preference-field"><label for="emergencyTarget">Emergency fund target (months)</label><input id="emergencyTarget" type="number" min="1" max="24" value="6"></div><div class="preference-field"><label for="investmentHorizon">Preferred investment horizon</label><select id="investmentHorizon"><option>1–3 years</option><option>3–7 years</option><option>7+ years</option></select></div></div><p class="estimate-note">Expected return is an assumption used for educational estimates only. It is not a guaranteed return or financial advice.</p><button class="save-preferences" type="button" data-save>Save financial preferences</button></div></div>
+
+                <div class="settings-panel" id="ai"><div class="settings-card"><p class="eyebrow">AI PREFERENCES</p><h2>Personalize your FinTrack coach</h2><p>Control how the assistant uses your workspace context.</p>{% for key, label, text in [('aiRecommendations','AI recommendations','Show suggestions based on your activity'),('personalInsights','Personalized financial insights','Use your trends to explain opportunities'),('useData','Use my FinTrack data','Include stored goals, savings and portfolio context')] %}<div class="setting-row"><div class="setting-copy"><strong>{{ label }}</strong><small>{{ text }}</small></div><label class="toggle"><input id="{{ key }}" type="checkbox" checked><span class="toggle-track"></span></label></div>{% endfor %}<h3>Response style</h3><div class="preference-grid"><div class="preference-field"><label for="responseStyle">AI response style</label><select id="responseStyle"><option>Simple</option><option>Detailed</option></select></div><div class="preference-field"><label for="riskLevel">Risk explanation level</label><select id="riskLevel"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div></div></div>
+            </div>
+                <div class="settings-panel" id="learning"><div class="settings-card"><p class="eyebrow">LEARNING PREFERENCES</p><h2>Learn at the right pace</h2><p>FinTrack can tune educational suggestions to your comfort level.</p><div class="preference-grid"><div class="preference-field"><label for="learningLevel">Learning level</label><select id="learningLevel"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div class="preference-field"><label for="learningReminder">Learning reminders</label><select id="learningReminder"><option>Weekly</option><option>Monthly</option><option>Off</option></select></div></div><div class="setting-row"><div class="setting-copy"><strong>Recommended topics</strong><small>Suggest lessons based on your risk and financial health.</small></div><label class="toggle"><input id="topicRecommendations" type="checkbox" checked><span class="toggle-track"></span></label></div><div class="setting-row"><div class="setting-copy"><strong>Video recommendations</strong><small>Include useful educational videos in your learning feed.</small></div><label class="toggle"><input id="videoRecommendations" type="checkbox" checked><span class="toggle-track"></span></label></div></div></div>
+
+                <div class="settings-panel" id="privacy"><div class="settings-card"><p class="eyebrow">PRIVACY & SECURITY</p><h2>Keep your financial workspace private</h2><p>FinTrack only needs information that helps with your planning experience.</p><div class="setting-row"><div class="setting-copy"><strong>Clear chatbot history</strong><small>Remove saved assistant topic notifications from this browser.</small></div><button class="settings-action danger" type="button" data-toast="Chat history clearing will be connected to your account data next.">Clear history</button></div><div class="setting-row"><div class="setting-copy"><strong>Download my data</strong><small>Prepare a portable copy of your FinTrack information.</small></div><button class="settings-action" type="button" data-toast="Data export is ready for the next implementation step.">Download data</button></div><div class="setting-row"><div class="setting-copy"><strong>Login activity</strong><small>Review account access and active sessions.</small></div><button class="settings-action" type="button" data-toast="Login activity is not available in this local demo.">View activity</button></div></div></div>
+
+                <div class="settings-panel" id="reports"><div class="settings-card"><p class="eyebrow">DATA & REPORTS</p><h2>Format your financial reports</h2><p>Choose the defaults that make reports easy to read.</p><div class="preference-grid"><div class="preference-field"><label for="reportPeriod">Default report period</label><select id="reportPeriod"><option>Monthly</option><option>Quarterly</option><option>Yearly</option></select></div><div class="preference-field"><label for="currency">Currency</label><select id="currency"><option>₹ INR</option></select></div><div class="preference-field"><label for="dateFormat">Date format</label><select id="dateFormat"><option>DD MMM YYYY</option><option>MMM DD, YYYY</option></select></div></div><div class="setting-row"><div class="setting-copy"><strong>Include educational disclaimers</strong><small>Keep estimates clearly marked in exported reports.</small></div><label class="toggle"><input id="reportDisclaimer" type="checkbox" checked><span class="toggle-track"></span></label></div><button class="save-preferences" type="button" data-save>Save report preferences</button></div></div>
+            </section>
+        </div>
+    </main>
+    <div class="settings-toast" id="settingsToast">Preference saved</div>
+    <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+    <script>
+        const navButtons = document.querySelectorAll('.settings-nav button');
+        const panels = document.querySelectorAll('.settings-panel');
+        navButtons.forEach((button) => button.addEventListener('click', () => { navButtons.forEach((item) => item.classList.remove('active')); panels.forEach((panel) => panel.classList.remove('active')); button.classList.add('active'); document.getElementById(button.dataset.panel).classList.add('active'); }));
+        const toast = document.getElementById('settingsToast');
+        function showToast(message) { toast.textContent = message; toast.classList.add('show'); window.clearTimeout(window.settingsToastTimer); window.settingsToastTimer = window.setTimeout(() => toast.classList.remove('show'), 2200); }
+        document.querySelectorAll('[data-toast]').forEach((button) => button.addEventListener('click', () => showToast(button.dataset.toast)));
+        document.querySelectorAll('[data-save]').forEach((button) => button.addEventListener('click', () => showToast('Preferences saved for this browser.')));
+        const compactToggle = document.getElementById('compactToggle');
+        compactToggle.checked = localStorage.getItem('fintrack-compact') === 'true';
+        compactToggle.addEventListener('change', () => { localStorage.setItem('fintrack-compact', compactToggle.checked); document.body.classList.toggle('compact-view', compactToggle.checked); showToast('Dashboard view updated.'); });
+        if (compactToggle.checked) document.body.classList.add('compact-view');
+        const animationToggle = document.getElementById('animationToggle');
+        animationToggle.checked = localStorage.getItem('fintrack-animations') !== 'off';
+        animationToggle.addEventListener('change', () => { localStorage.setItem('fintrack-animations', animationToggle.checked ? 'on' : 'off'); document.body.classList.toggle('reduced-motion', !animationToggle.checked); showToast('Animation preference updated.'); });
+        if (!animationToggle.checked) document.body.classList.add('reduced-motion');
+        const topThemeToggle = document.getElementById('topThemeToggle');
+        topThemeToggle.addEventListener('click', () => { const next = document.body.classList.contains('light-mode') ? 'dark' : 'light'; localStorage.setItem('fintrack-theme', next); applyTheme(next); });
+        function syncThemeButtons() { document.getElementById('darkModeButton')?.classList.toggle('selected', localStorage.getItem('fintrack-theme') !== 'light'); document.getElementById('lightModeButton')?.classList.toggle('selected', localStorage.getItem('fintrack-theme') === 'light'); topThemeToggle.textContent = localStorage.getItem('fintrack-theme') === 'light' ? '☀' : '☾'; }
+        const originalApplyTheme = window.applyTheme;
+        window.applyTheme = function(theme) { originalApplyTheme(theme); syncThemeButtons(); };
+        syncThemeButtons();
+    </script>
+    <script src="{{ url_for('static', filename='js/mobile-nav.js') }}"></script>
+</body>
+</html>

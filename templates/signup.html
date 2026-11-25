@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<title>FinTrack Signup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet" href="/static/css/style.css">
+
+</head>
+
+
+<body>
+
+
+<div class="container">
+
+
+<div class="card">
+
+
+<h1>
+Create Account
+</h1>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+
+    {% if messages %}
+
+        {% for category, message in messages %}
+
+            <div class="message {{ category }}">
+                {{ message }}
+            </div>
+
+        {% endfor %}
+
+    {% endif %}
+
+{% endwith %}
+
+<form action="/signup" method="POST">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+
+<input 
+name="name"
+placeholder="Full Name"
+required>
+
+
+
+<input
+type="email"
+name="email"
+placeholder="Email"
+required>
+
+
+
+<input
+type="tel"
+name="phone"
+placeholder="Phone Number"
+maxlength="10">
+
+
+
+<input 
+name="password"
+type="password"
+placeholder="Password"
+required>
+
+
+
+<input 
+name="confirm"
+type="password"
+placeholder="Confirm Password"
+required>
+
+<input
+name="security_question"
+placeholder="Security Question"
+required>
+
+<input
+name="security_answer"
+placeholder="Security Answer"
+required>
+
+<button type="submit">
+
+Create Account
+
+</button>
+
+
+<p>
+
+Already have account?
+
+<a href="/login">
+
+Login
+
+</a>
+
+</p>
+
+
+
+</form>
+
+
+</div>
+
+
+</div>
+
+<script src="/static/js/theme.js"></script>
+</body>
+
+
+</html>
