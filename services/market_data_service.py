@@ -126,6 +126,7 @@ class MarketDataService:
         return {
             "symbol": symbol,
             "name": self.market_map.get(symbol, {}).get("name", symbol),
+            "currency": "INR",
             "price": round(tick["price"], 2),
             "open": round(tick["price"], 2),
             "high": round(tick["price"], 2),
@@ -172,6 +173,7 @@ class MarketDataService:
         return {
             "symbol": symbol,
             "name": self.market_map.get(symbol, {}).get("name", symbol),
+            "currency": "INR",
             "price": round(price, 2),
             "open": _safe_float(quote.get("open_price"), price),
             "high": _safe_float(quote.get("day_high"), price),
@@ -232,6 +234,7 @@ class MarketDataService:
         return {
             "symbol": symbol,
             "name": self.market_map.get(symbol, {}).get("name", symbol),
+            "currency": "INR",
             "price": round(price, 2),
             "open": _safe_float(live_ohlc.get("open"), price),
             "high": _safe_float(live_ohlc.get("high"), price),
@@ -260,6 +263,7 @@ class MarketDataService:
         if not payload or payload.get("status") == "error":
             return None
         name = payload.get("name") or self.market_map.get(self.normalize_symbol(symbol), {}).get("name", symbol)
+        currency = str(payload.get("currency") or ("USD" if self.normalize_symbol(symbol) == "AAPL" else "INR")).upper()
         price = _safe_float(payload.get("close") or payload.get("last_price") or payload.get("price"), 0.0)
         open_price = _safe_float(payload.get("open"), price)
         high = _safe_float(payload.get("high"), price)
@@ -275,6 +279,7 @@ class MarketDataService:
         return {
             "symbol": self.normalize_symbol(symbol),
             "name": name,
+            "currency": currency,
             "price": round(price, 2),
             "open": round(open_price, 2),
             "high": round(high, 2),
@@ -301,6 +306,7 @@ class MarketDataService:
         return {
             "symbol": symbol,
             "name": fallback.get("name", symbol),
+            "currency": "USD" if symbol == "AAPL" else "INR",
             "price": round(price, 2),
             "open": round(price * 0.998, 2),
             "high": high,

@@ -10,6 +10,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="market-shell">
+    {% macro market_money(value, currency='INR') -%}{% if currency == 'USD' %}${{"{:,.2f}".format(value)}}{% else %}{{ value|inr }}{% endif %}{%- endmacro %}
     <script src="{{ url_for('static', filename='js/app-shell.js') }}"></script>
     <aside class="sidebar">
         <div class="brand-mark"><div><strong>FinTrack</strong><small>Personal wealth, clearly.</small></div></div>
@@ -33,13 +34,14 @@
                 <h1>Find your next <em>signal.</em></h1>
                 <p class="hero-copy">Explore today's tracked companies and understand movement before you make a decision.</p>
             </div>
-            <div class="market-status"><span class="status-dot"></span> {{ market_overview.market_status }} <small>{{ market_overview.source }}</small></div>
+            <div class="market-status"><span class="status-dot" id="marketStatusDot" aria-hidden="true"></span> <span id="marketStatusText">{{ market_overview.market_status }}</span> <small id="marketSourceText">{{ market_overview.source }}</small></div>
         </header>
 
         <section class="market-overview">
-            <div class="overview-copy"><span class="section-kicker">Market pulse</span><h2>Indian equities</h2><p>Provider quotes are shown when available. Missing prices are marked N/A; this learning view does not place real orders.</p></div>
-            <div class="pulse-number"><strong>{{ market|length }}</strong><span>tracked<br>stocks</span></div>
-            <div class="pulse-number"><strong>{{ market|selectattr('change_percent', 'gt', 0)|list|length }}</strong><span>moving<br>higher</span></div>
+            <div class="overview-copy"><span class="section-kicker">Market pulse</span><h2>Tracked stocks</h2><p>Provider quotes are shown when available. Missing prices are marked N/A; this learning view does not place real orders.</p></div>
+            <div class="pulse-number"><strong id="trackedStockCount">{{ market|length }}</strong><span>tracked<br>stocks</span></div>
+            <div class="pulse-number"><strong id="movingUpCount">{{ market_overview.gainers }}</strong><span>moving<br>higher</span></div>
+            <div class="pulse-number"><strong id="movingDownCount">{{ market_overview.losers }}</strong><span>moving<br>lower</span></div>
         </section>
 
         <section class="market-toolbar">
@@ -49,13 +51,13 @@
 
         <section class="market-grid" id="marketGrid">
             {% for stock in market %}
-            <article class="quote-card" data-search="{{ stock.name|lower }} {{ stock.symbol|default(stock.name)|lower }}">
-                <div class="quote-top"><span class="quote-symbol">{{ stock.name[:4]|upper }}</span><span class="quote-badge">{{ "LIVE" if stock.is_live else "LAST QUOTE" if stock.price else "DEMO" }}</span></div>
+            <article class="quote-card" data-symbol="{{ stock.symbol }}" data-search="{{ stock.name|lower }} {{ stock.symbol|default(stock.name)|lower }}">
+                <div class="quote-top"><span class="quote-symbol">{{ stock.symbol[:4]|upper }}</span><span class="quote-badge" data-quote-badge>{{ "LIVE" if stock.is_live and stock.source != "Demo fallback" else "LAST QUOTE" if stock.source != "Demo fallback" else "WAITING" }}</span></div>
                 <h3>{{ stock.name }}</h3>
-                <div class="quote-price">{{ stock.price|inr if stock.price else "N/A" }}</div>
-                <div class="quote-change {% if stock.change_percent >= 0 %}up{% else %}down{% endif %}"><span>{% if stock.change_percent >= 0 %}↗{% else %}↘{% endif %}</span> {% if stock.change_percent >= 0 %}+{% endif %}{{ "%.2f"|format(stock.change_percent) }}%</div>
-                <div class="quote-range"><span>Low <strong>{{ stock.low|inr if stock.low else "N/A" }}</strong></span><span>High <strong>{{ stock.high|inr if stock.high else "N/A" }}</strong></span></div>
-                <a class="quote-action" href="/watchlist">Add to watchlist <span>→</span></a>
+                <div class="quote-price" data-quote-price>{{ market_money(stock.price, stock.currency) if stock.price and stock.source != "Demo fallback" else "N/A" }}</div>
+                <div class="quote-change {% if stock.source == 'Demo fallback' %}unavailable{% elif stock.change_percent > 0 %}up{% elif stock.change_percent < 0 %}down{% else %}flat{% endif %}" data-quote-change><span aria-hidden="true" data-change-icon>{% if stock.source != "Demo fallback" and stock.change_percent > 0 %}↗{% elif stock.source != "Demo fallback" and stock.change_percent < 0 %}↘{% else %}→{% endif %}</span> <span data-change-value>{% if stock.source == "Demo fallback" %}Waiting for provider quote{% else %}{% if stock.change_percent > 0 %}+{% endif %}{{ "%.2f"|format(stock.change_percent) }}%{% endif %}</span></div>
+                <div class="quote-range"><span>Low <strong data-quote-low>{{ market_money(stock.low, stock.currency) if stock.low and stock.source != "Demo fallback" else "N/A" }}</strong></span><span>High <strong data-quote-high>{{ market_money(stock.high, stock.currency) if stock.high and stock.source != "Demo fallback" else "N/A" }}</strong></span></div>
+                {% if stock.symbol in watchlist_symbols %}<form class="quote-action-form" action="/watchlist/add" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="stock_symbol" value="{{ stock.symbol }}"><button class="quote-action" type="submit">Add to watchlist <span>→</span></button></form>{% else %}<a class="quote-action" href="/watchlist">Open watchlist <span>→</span></a>{% endif %}
             </article>
             {% endfor %}
             <p id="emptyMarket" class="empty-market" hidden>No matching stocks found.</p>
@@ -95,7 +97,15 @@ const intervalPicker = document.getElementById("chartInterval");
 const chartCompanyName = document.getElementById("chartCompanyName");
 const chartNote = document.getElementById("chartNote");
 const chartCanvas = document.getElementById("marketChart");
+const marketStatusDot = document.getElementById("marketStatusDot");
+const marketStatusText = document.getElementById("marketStatusText");
+const marketSourceText = document.getElementById("marketSourceText");
+const trackedStockCount = document.getElementById("trackedStockCount");
+const movingUpCount = document.getElementById("movingUpCount");
+const movingDownCount = document.getElementById("movingDownCount");
 const maxPoints = 120;
+let marketRefreshPending = false;
+let marketRefreshId = 0;
 
 const quotedStocks = marketData.filter((stock) =>
     Number(stock.price) > 0 && stock.source !== "Demo fallback"
@@ -145,7 +155,6 @@ function currentStock() {
 let quotePrice = Number(currentStock()?.price || 0);
 let displayedPrice = quotePrice;
 let chart;
-let quoteRequestId = 0;
 let historyRequestId = 0;
 let tickRequestId = 0;
 let tickRequestPending = false;
@@ -154,9 +163,12 @@ let historyLoading = false;
 
 function formatPrice(value) {
     const stock = currentStock();
-    return stock?.is_demo_simulation
-        ? Number(value).toFixed(2) + " index points"
-        : "₹" + Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    if (stock?.is_demo_simulation) return Number(value).toFixed(2) + " index points";
+    return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: stock?.currency || "INR",
+        maximumFractionDigits: 2,
+    }).format(Number(value));
 }
 
 function timeLabel(timestamp) {
@@ -183,7 +195,7 @@ function setChartCompany(stock, resetHistory = false) {
 
     quotePrice = Number(stock.price);
     displayedPrice = quotePrice;
-    const datasetLabel = stock.is_demo_simulation ? "Illustrative index (points)" : "Market price (₹)";
+    const datasetLabel = stock.is_demo_simulation ? "Illustrative index (points)" : "Market price (" + (stock.currency || "INR") + ")";
 
     if (!chart) {
         if (typeof Chart === "undefined") {
@@ -289,33 +301,130 @@ async function loadChartHistory(stock) {
     }
 }
 
-async function refreshChartQuote() {
-    const stock = currentStock();
-    if (!stock || stock.is_demo_simulation || historyLoading) return;
+function isProviderQuote(stock) {
+    return Boolean(stock && stock.source !== "Demo fallback" && Number(stock.price) > 0);
+}
 
-    const requestId = ++quoteRequestId;
+function formatMarketPrice(value, currency = "INR") {
+    return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(Number(value));
+}
+
+function updateMarketCards(stocks) {
+    const stocksBySymbol = new Map(stocks.map((stock) => [stock.symbol, stock]));
+    let gainers = 0;
+    let losers = 0;
+    let priced = 0;
+
+    cards.forEach((card) => {
+        const stock = stocksBySymbol.get(card.dataset.symbol);
+        if (!stock) return;
+        const providerQuote = isProviderQuote(stock);
+        const price = Number(stock.price);
+        const change = Number(stock.change_percent);
+        const badge = card.querySelector("[data-quote-badge]");
+        const priceNode = card.querySelector("[data-quote-price]");
+        const changeNode = card.querySelector("[data-quote-change]");
+        const changeIcon = card.querySelector("[data-change-icon]");
+        const changeValue = card.querySelector("[data-change-value]");
+        const lowNode = card.querySelector("[data-quote-low]");
+        const highNode = card.querySelector("[data-quote-high]");
+
+        badge.textContent = providerQuote ? (stock.is_live ? "LIVE" : "LAST QUOTE") : "WAITING";
+        priceNode.textContent = providerQuote ? formatMarketPrice(price, stock.currency) : "N/A";
+        lowNode.textContent = providerQuote && Number(stock.low) > 0 ? formatMarketPrice(stock.low, stock.currency) : "N/A";
+        highNode.textContent = providerQuote && Number(stock.high) > 0 ? formatMarketPrice(stock.high, stock.currency) : "N/A";
+        changeNode.classList.remove("up", "down", "flat", "unavailable");
+
+        if (!providerQuote || !Number.isFinite(change)) {
+            changeNode.classList.add("unavailable");
+            changeIcon.textContent = "→";
+            changeValue.textContent = "Waiting for provider quote";
+            return;
+        }
+
+        priced += 1;
+        if (change > 0) gainers += 1;
+        if (change < 0) losers += 1;
+        changeNode.classList.add(change > 0 ? "up" : change < 0 ? "down" : "flat");
+        changeIcon.textContent = change > 0 ? "↗" : change < 0 ? "↘" : "→";
+        changeValue.textContent = (change > 0 ? "+" : "") + change.toFixed(2) + "%";
+    });
+
+    trackedStockCount.textContent = String(stocks.length);
+    movingUpCount.textContent = String(gainers);
+    movingDownCount.textContent = String(losers);
+    return { gainers, losers, priced };
+}
+
+function syncChartCompanies(stocks) {
+    const providerStocks = stocks.filter(isProviderQuote);
+    providerStocks.forEach((stock) => {
+        if ([...companyPicker.options].some((option) => option.value === stock.symbol)) return;
+        const option = document.createElement("option");
+        option.value = stock.symbol;
+        option.textContent = stock.name + " (" + stock.symbol + ")";
+        companyPicker.append(option);
+    });
+
+    const wasDemoSelected = Boolean(currentStock()?.is_demo_simulation);
+    const demoOption = [...companyPicker.options].find((option) => option.value === "FINTRACK_DEMO_INDEX");
+    if (providerStocks.length && demoOption) demoOption.remove();
+    if (providerStocks.length && wasDemoSelected) {
+        companyPicker.value = providerStocks[0].symbol;
+        chooseStock(providerStocks[0], true);
+    }
+}
+
+function applyActiveChartQuote(stock) {
+    if (!chart || !isProviderQuote(stock) || currentStock()?.symbol !== stock.symbol) return;
+    const refreshedPrice = Number(stock.price);
+    quotePrice = refreshedPrice;
+    if (!historyLoading && Math.abs(refreshedPrice - displayedPrice) > 0.000001) {
+        appendPrice(refreshedPrice, Date.now() / 1000);
+    }
+    chartNote.textContent = (stock.source || "Provider") +
+        " quote refreshed • waiting for the next price or exchange tick";
+}
+
+async function refreshMarketQuotes() {
+    if (marketRefreshPending) return;
+    marketRefreshPending = true;
+    const requestId = ++marketRefreshId;
     try {
-        const response = await fetch("/api/market/" + encodeURIComponent(stock.symbol));
-        if (!response.ok) throw new Error("Quote refresh failed");
-        const quote = await response.json();
-        if (requestId !== quoteRequestId || currentStock()?.symbol !== quote.symbol) return;
+        const response = await fetch("/api/market", { cache: "no-store" });
+        if (!response.ok) throw new Error("Market refresh failed");
+        const overview = await response.json();
+        if (requestId !== marketRefreshId || !Array.isArray(overview.stocks)) return;
 
-        const refreshedPrice = Number(quote.price);
-        if (!Number.isFinite(refreshedPrice) || refreshedPrice <= 0) {
-            throw new Error("Quote response did not contain a valid price");
-        }
-        quotePrice = refreshedPrice;
-        stock.price = refreshedPrice;
-        stock.source = quote.source;
-        if (Math.abs(refreshedPrice - displayedPrice) > 0.000001) {
-            appendPrice(refreshedPrice, Date.now() / 1000);
-        }
-        chartNote.textContent = (quote.source || "Provider") +
-            " quote refreshed • waiting for the next price or exchange tick";
+        overview.stocks.forEach((incoming) => {
+            const existing = marketData.find((stock) => stock.symbol === incoming.symbol);
+            if (existing) Object.assign(existing, incoming);
+            else marketData.push(incoming);
+        });
+        const counts = updateMarketCards(overview.stocks);
+        marketStatusText.textContent = overview.market_status || "Market status unavailable";
+        marketSourceText.textContent = overview.source || "No provider quote";
+        const hasLiveQuote = overview.stocks.some((stock) => isProviderQuote(stock) && stock.is_live);
+        marketStatusDot.classList.toggle("offline", !counts.priced);
+        marketStatusDot.classList.toggle("stale", counts.priced > 0 && !hasLiveQuote);
+        if (!counts.priced) marketSourceText.textContent = "Waiting for provider";
+        syncChartCompanies(overview.stocks);
+        const active = currentStock();
+        if (active) applyActiveChartQuote(active);
     } catch (error) {
-        if (requestId === quoteRequestId) {
-            chartNote.textContent = "Quote refresh unavailable • showing the last provider price";
+        if (requestId === marketRefreshId) {
+            marketStatusText.textContent = "Feed unavailable";
+            marketSourceText.textContent = "Showing last quote";
+            marketStatusDot.classList.add("offline");
+            marketStatusDot.classList.remove("stale");
         }
+    } finally {
+        if (requestId === marketRefreshId) marketRefreshPending = false;
     }
 }
 
@@ -351,7 +460,6 @@ async function refreshLiveTicks() {
 
 function chooseStock(stock, resetHistory = false) {
     if (!stock) return;
-    quoteRequestId += 1;
     historyRequestId += 1;
     tickRequestId += 1;
     tickRequestPending = false;
@@ -361,7 +469,6 @@ function chooseStock(stock, resetHistory = false) {
     loadChartHistory(stock).then(() => {
         if (currentStock()?.symbol !== stock.symbol) return;
         refreshLiveTicks();
-        refreshChartQuote();
     });
 }
 
@@ -387,7 +494,8 @@ if (companyPicker.options.length > 0) {
         refreshLiveTicks();
     }, 1000);
 
-    window.setInterval(refreshChartQuote, 15000);
+    refreshMarketQuotes();
+    window.setInterval(refreshMarketQuotes, 15000);
 }
 </script>
 <script src="{{ url_for('static', filename='js/mobile-nav.js') }}"></script>

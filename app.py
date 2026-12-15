@@ -221,6 +221,7 @@ def market():
         "market.html",
         market=market_data,
         market_overview=get_market_overview(access_token),
+        watchlist_symbols=set(Config.UPSTOX_INSTRUMENTS),
     )
 
 
