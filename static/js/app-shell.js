@@ -50,7 +50,7 @@
     if (main && !main.querySelector('.app-topbar')) {
         const topbar = document.createElement('div');
         topbar.className = 'app-topbar';
-        topbar.innerHTML = '<strong>FinTrack</strong><div class="app-topbar-actions"><a href="/chatbot" aria-label="Assistant">✦</a><a href="/notifications" aria-label="Notifications">🔔</a><button type="button" data-shell-theme aria-label="Change theme">☾</button></div>';
+        topbar.innerHTML = '<strong>FinTrack</strong><div class="app-topbar-actions"><a href="/chatbot" aria-label="Assistant">✦</a><a href="/notifications/all" aria-label="Notifications">🔔</a><button type="button" data-shell-theme aria-label="Change theme">☾</button></div>';
         main.prepend(topbar);
         const theme = topbar.querySelector('[data-shell-theme]');
         if (theme) {

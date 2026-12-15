@@ -23,7 +23,7 @@
     <button id="mobileMenuButton" class="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
     <a class="mobile-brand" href="/dashboard">FinTrack</a>
     <div class="mobile-header-actions">
-        <a class="mobile-header-icon" href="/notifications" aria-label="Notifications">🔔</a>
+        <a class="mobile-header-icon" href="/notifications/all" aria-label="Notifications">🔔</a>
         <button id="mobileThemeToggle" class="mobile-header-icon" type="button" aria-label="Change theme">☾</button>
     </div>
 </header>
@@ -164,7 +164,7 @@ Logout
                 <span
                     id="notificationBadge"
                     class="notification-badge">
-                    3
+                    {{ unread_count }}
                 </span>
 
             </button>
@@ -173,45 +173,24 @@ Logout
             <div
                 id="notificationPanel"
                 class="notification-panel">
-
+                {% for item in latest_notifications %}
                 <div class="notification-item">
-
-                    <span>📈</span>
-
+                    <span aria-hidden="true">🔔</span>
                     <div>
-                        <strong>TCS</strong>
-                        <p>Price increased by 1.42%</p>
+                        <strong>{{ item.title }}</strong>
+                        <p>{{ item.message }}</p>
                     </div>
-
                 </div>
-
-
+                {% else %}
                 <div class="notification-item">
-
-                    <span>💰</span>
-
+                    <span aria-hidden="true">✓</span>
                     <div>
-                        <strong>Portfolio</strong>
-                        <p>Your portfolio is in profit.</p>
+                        <strong>All caught up</strong>
+                        <p>You have no notifications yet.</p>
                     </div>
-
                 </div>
-
-
-                <div class="notification-item">
-
-                    <span>⚠️</span>
-
-                    <div>
-                        <strong>INFY</strong>
-                        <p>Price decreased by 1.10%</p>
-                    </div>
-
-                    <a href="/notifications" class="view-notifications">
-                        View All Notifications →
-                    </a>
-                </div>
-            
+                {% endfor %}
+                <a href="/notifications/all" class="view-notifications">View All Notifications →</a>
             </div>
 
         </div>
@@ -288,8 +267,8 @@ Total Invested
 {{ total_invested|inr }}
 </h2>
 
-<p class="green">
-+4.8%
+<p class="{{ 'positive' if total_profit_loss >= 0 else 'negative' }}">
+{% if priced_count %}{{ '+' if total_profit_loss_percent >= 0 else '' }}{{ "%.2f"|format(total_profit_loss_percent) }}%{% else %}N/A{% endif %}
 </p>
 
 </div>
@@ -306,8 +285,8 @@ Current Portfolio Value
 {{ total_current|inr if not unpriced_symbols or total_current else "N/A" }}
 </h2>
 
-<p class="green">
-{{ total_profit_loss|inr }}
+<p class="{{ 'positive' if total_profit_loss >= 0 else 'negative' }}">
+{{ total_profit_loss|inr if priced_count else "N/A" }}
 </p>
 
 </div>
@@ -316,17 +295,9 @@ Current Portfolio Value
 
 <div class="box">
 
-<h3>
-Risk Level
-</h3>
-
-<h2>
-Medium
-</h2>
-
-<p>
-Balanced
-</p>
+<h3>Risk Level</h3>
+<h2>{{ risk_metrics.level }}</h2>
+<p>Risk score {{ risk_metrics.score }}/100</p>
 
 </div>
 
@@ -404,9 +375,7 @@ Loading market...
 <div class="chart-box">
 
 
-<h2>
-Portfolio Performance
-</h2>
+<h2>Current Market Prices</h2>
 
 
 <canvas id="chart"></canvas>

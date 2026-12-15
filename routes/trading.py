@@ -19,21 +19,16 @@ ALLOWED_DURATIONS = {1, 5, 15, 30, 60}
 
 
 def get_or_create_account(db, user_id):
-    account = db.execute(
+    db.execute(
+        "INSERT INTO paper_accounts (user_id, virtual_balance) VALUES (?, ?) "
+        "ON CONFLICT(user_id) DO NOTHING",
+        (user_id, STARTING_BALANCE),
+    )
+    db.commit()
+    return db.execute(
         "SELECT * FROM paper_accounts WHERE user_id = ?",
         (user_id,),
     ).fetchone()
-    if account is None:
-        db.execute(
-            "INSERT INTO paper_accounts (user_id, virtual_balance) VALUES (?, ?)",
-            (user_id, STARTING_BALANCE),
-        )
-        db.commit()
-        account = db.execute(
-            "SELECT * FROM paper_accounts WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()
-    return account
 
 
 def get_portfolio_rows(db, user_id, access_token=None):

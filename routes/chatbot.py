@@ -7,6 +7,7 @@ from services.financial_calculations import (
     calculate_portfolio_value,
     calculate_risk_score,
     format_inr,
+    latest_month_cash_flow,
 )
 
 
@@ -29,7 +30,7 @@ def chatbot_page():
         "SELECT * FROM profiles WHERE user_id = ?", (user_id,)
     ).fetchone()
     entries = db.execute(
-        "SELECT entry_type, amount, category FROM expenses WHERE user_id = ?",
+        "SELECT entry_type, amount, category, entry_date FROM expenses WHERE user_id = ?",
         (user_id,),
     ).fetchall()
     goals = db.execute(
@@ -43,12 +44,9 @@ def chatbot_page():
     )
     invested = valuation["total_invested"]
     current_value = valuation["total_current_value"]
-    income = (profile["monthly_income"] if profile else 0) or sum(
-        row["amount"] for row in entries if row["entry_type"] == "income"
-    )
-    expenses = (profile["monthly_expenses"] if profile else 0) or sum(
-        row["amount"] for row in entries if row["entry_type"] == "expense"
-    )
+    recorded_income, recorded_expenses = latest_month_cash_flow(entries)
+    income = (profile["monthly_income"] if profile else 0) or recorded_income
+    expenses = (profile["monthly_expenses"] if profile else 0) or recorded_expenses
     savings = max(income - expenses, 0)
     savings_rate = savings / income * 100 if income else 0
     risk_metrics = calculate_risk_score(user_id)

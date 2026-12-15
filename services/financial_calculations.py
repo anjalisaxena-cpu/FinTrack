@@ -1,8 +1,42 @@
 import math
+from datetime import date
 
 from market_data import get_stock
 from models.database import get_db
 from utils.validation import parse_positive
+
+
+def monthly_cash_flows(entries, as_of=None):
+    """Return recorded income and expenses grouped by month, excluding future dates."""
+    as_of = as_of or date.today()
+    current_month = as_of.strftime("%Y-%m")
+    totals = {}
+    for row in entries:
+        try:
+            entry_date = date.fromisoformat(str(row["entry_date"])[:10])
+            amount = float(row["amount"] or 0)
+        except (TypeError, ValueError):
+            continue
+        if entry_date > as_of or not math.isfinite(amount):
+            continue
+        month = entry_date.strftime("%Y-%m")
+        if month > current_month:
+            continue
+        monthly = totals.setdefault(month, {"income": 0.0, "expenses": 0.0})
+        if row["entry_type"] == "income":
+            monthly["income"] += amount
+        elif row["entry_type"] == "expense":
+            monthly["expenses"] += amount
+    return totals
+
+
+def latest_month_cash_flow(entries, as_of=None):
+    """Use the most recent month with recorded cash flow for monthly estimates."""
+    totals = monthly_cash_flows(entries, as_of=as_of)
+    if not totals:
+        return 0.0, 0.0
+    latest = totals[max(totals)]
+    return latest["income"], latest["expenses"]
 
 
 def calculate_portfolio_value(holdings, quote_getter=None):
@@ -25,7 +59,7 @@ def calculate_portfolio_value(holdings, quote_getter=None):
         if not quote or price is None or quote.get("source") == "Demo fallback":
             holding.update({
                 "current_price": None,
-                "invested_value": None,
+                "invested_value": invested,
                 "current_value": None,
                 "profit_loss": None,
                 "profit_loss_percent": None,
@@ -78,7 +112,7 @@ def calculate_risk_score(user_id):
     ).fetchall()
     profile = db.execute("SELECT * FROM profiles WHERE user_id = ?", (user_id,)).fetchone()
     entries = db.execute(
-        "SELECT entry_type, amount FROM expenses WHERE user_id = ?",
+        "SELECT entry_type, amount, entry_date FROM expenses WHERE user_id = ?",
         (user_id,),
     ).fetchall()
 
@@ -88,12 +122,9 @@ def calculate_risk_score(user_id):
         value = holding["quantity"] * holding["buy_price"]
         allocation[holding["symbol"]] = allocation.get(holding["symbol"], 0) + value
     symbols = len(allocation)
-    income = (profile["monthly_income"] if profile else 0) or sum(
-        row["amount"] for row in entries if row["entry_type"] == "income"
-    )
-    expenses = (profile["monthly_expenses"] if profile else 0) or sum(
-        row["amount"] for row in entries if row["entry_type"] == "expense"
-    )
+    recorded_income, recorded_expenses = latest_month_cash_flow(entries)
+    income = (profile["monthly_income"] if profile else 0) or recorded_income
+    expenses = (profile["monthly_expenses"] if profile else 0) or recorded_expenses
     debt = (profile["loans_emis"] if profile else 0) or 0
     savings_rate = (income - expenses) / income * 100 if income else 0
     concentration = max(allocation.values(), default=0)

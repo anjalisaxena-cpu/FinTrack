@@ -43,10 +43,19 @@ def _safe_float(value, default=0.0):
         return float(default)
 
 
+def _parse_provider_time(value):
+    if not value:
+        return None
+    for date_format in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return int(time.mktime(time.strptime(str(value), date_format)))
+        except ValueError:
+            continue
+    return None
+
 class MarketDataService:
     def __init__(self):
-        self.api_key = os.environ.get("ALPHA_VANTAGE_API_KEY", "")
-        self.twelve_api_key = os.environ.get("TWELVE_DATA_API_KEY", "demo")
+        self.twelve_api_key = os.environ.get("TWELVE_DATA_API_KEY", "").strip()
         self.upstox_token = os.environ.get("UPSTOX_ACCESS_TOKEN", "")
         self.upstox_base = os.environ.get("UPSTOX_API_BASE_URL", "https://api.upstox.com")
         self.twelve_base = "https://api.twelvedata.com"
@@ -56,7 +65,6 @@ class MarketDataService:
         self.tick_sequence = 0
         self.latest_ticks = {}
         self.tick_history = {symbol: deque(maxlen=5000) for symbol in self.market_map}
-        self.market_status = "Market source: Live API" if self.twelve_base else "Market source: Demo fallback"
 
     @staticmethod
     def normalize_symbol(symbol):
@@ -240,9 +248,14 @@ class MarketDataService:
 
     def _fetch_twelve_data_quote(self, symbol):
         quote_symbol, exchange = self._twelve_symbol_for(symbol)
-        if not quote_symbol:
+        if not quote_symbol or not self.twelve_api_key:
             return None
-        quote_url = f"{self.twelve_base}/quote?symbol={quote_symbol}&exchange={exchange}&apikey={self.twelve_api_key}"
+        query = urlencode({
+            "symbol": quote_symbol,
+            "exchange": exchange,
+            "apikey": self.twelve_api_key,
+        })
+        quote_url = f"{self.twelve_base}/quote?{query}"
         payload = self._fetch_json(quote_url)
         if not payload or payload.get("status") == "error":
             return None
@@ -252,8 +265,9 @@ class MarketDataService:
         high = _safe_float(payload.get("high"), price)
         low = _safe_float(payload.get("low"), price)
         previous_close = _safe_float(payload.get("previous_close"), price)
-        change = _safe_float(payload.get("change"), 0.0)
-        change_percent = _safe_float(payload.get("percent_change"), 0.0)
+        change = _safe_float(payload.get("change"), price - previous_close)
+        default_change_percent = (change / previous_close * 100) if previous_close else 0.0
+        change_percent = _safe_float(payload.get("percent_change"), default_change_percent)
         volume = int(_safe_float(payload.get("volume"), 0))
         if price <= 0:
             return None
@@ -351,14 +365,22 @@ class MarketDataService:
                 })
         return results
 
-    def get_market_overview(self):
-        market = list(self.get_stocks().values())
+    def get_market_overview(self, access_token=None):
+        market = list(self.get_stocks(access_token=access_token).values())
         gainers = sum(1 for item in market if item.get("change_percent", 0) > 0)
         losers = sum(1 for item in market if item.get("change_percent", 0) < 0)
         unchanged = len(market) - gainers - losers
-        source = "Twelve Data" if any(item.get("source") == "Twelve Data" for item in market) else ("Upstox" if any(item.get("source") == "Upstox" for item in market) else "Demo fallback")
+        sources = {item.get("source") for item in market}
+        source_priority = ("Twelve Data", "Upstox stream", "Upstox OHLC V3", "Upstox")
+        source = next((candidate for candidate in source_priority if candidate in sources), "Demo fallback")
+        has_provider_quote = any(candidate != "Demo fallback" for candidate in sources)
+        market_status = (
+            "Open" if any(item.get("is_live") for item in market)
+            else "Closed" if has_provider_quote
+            else "Demo data"
+        )
         return {
-            "market_status": "Open" if source in {"Twelve Data", "Upstox"} else "Demo data",
+            "market_status": market_status,
             "total_tracked": len(market),
             "gainers": gainers,
             "losers": losers,
@@ -385,22 +407,33 @@ class MarketDataService:
         if cached:
             return cached
         quote_symbol, exchange = self._twelve_symbol_for(symbol)
-        if quote_symbol:
-            interval_map = {"1m": "1min", "1d": "1day"}
+        if quote_symbol and self.twelve_api_key:
+            interval_map = {"1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "1d": "1day"}
             interval_value = interval_map.get(interval, interval)
             if interval_value not in {"1min", "5min", "15min", "30min", "45min", "1h", "2h", "4h", "1day"}:
                 interval_value = "5min"
-            chart_url = f"{self.twelve_base}/time_series?symbol={quote_symbol}&interval={interval_value}&exchange={exchange}&apikey={self.twelve_api_key}&outputsize=24"
+            chart_query = urlencode({
+                "symbol": quote_symbol,
+                "interval": interval_value,
+                "exchange": exchange,
+                "apikey": self.twelve_api_key,
+                "outputsize": {"1min": 60, "5min": 48, "15min": 32, "1h": 24, "1day": 30}.get(interval_value, 24),
+            })
+            chart_url = f"{self.twelve_base}/time_series?{chart_query}"
             chart_data = self._fetch_json(chart_url)
             if chart_data and chart_data.get("status") == "ok" and chart_data.get("values"):
                 candles = []
-                for row in chart_data.get("values", [])[:24]:
+                for row in chart_data.get("values", []):
+                    candle_time = _parse_provider_time(row.get("datetime"))
+                    close = _safe_float(row.get("close"), 0.0)
+                    if candle_time is None or close <= 0:
+                        continue
                     candles.append({
-                        "time": int(time.mktime(time.strptime(row["datetime"], "%Y-%m-%d %H:%M:%S"))),
-                        "open": _safe_float(row.get("open"), 0.0),
-                        "high": _safe_float(row.get("high"), 0.0),
-                        "low": _safe_float(row.get("low"), 0.0),
-                        "close": _safe_float(row.get("close"), 0.0),
+                        "time": candle_time,
+                        "open": _safe_float(row.get("open"), close),
+                        "high": _safe_float(row.get("high"), close),
+                        "low": _safe_float(row.get("low"), close),
+                        "close": close,
                         "volume": int(_safe_float(row.get("volume"), 0)),
                     })
                 if candles:
@@ -420,33 +453,11 @@ class MarketDataService:
                 "stock": stock,
                 "candles": self.get_historical_data(normalized, interval=interval, range_name="1M"),
             }
-        return {"stocks": self.get_stocks(), "interval": interval, "overview": self.get_market_overview()}
-
-    @staticmethod
-    def _symbol_for_alpha(symbol):
-        mappings = {
-            "TCS": "TCS",
-            "RELIANCE": "RELIANCE.NS",
-            "INFY": "INFY",
-            "HDFCBANK": "HDFCBANK.NS",
-            "ICICIBANK": "ICICIBANK.NS",
-            "SBIN": "SBIN.NS",
-            "ITC": "ITC",
-            "LT": "LT",
-            "BHARTIARTL": "BHARTIARTL",
-            "AXISBANK": "AXISBANK",
-            "KOTAKBANK": "KOTAKBANK",
-            "HINDUNILVR": "HINDUNILVR",
-            "MARUTI": "MARUTI",
-            "M&M": "M&M",
-            "SUNPHARMA": "SUNPHARMA",
-            "TATAMOTORS": "TATAMOTORS",
-            "TATASTEEL": "TATASTEEL",
-            "ADANIENT": "ADANIENT",
-            "BAJFINANCE": "BAJFINANCE",
-            "WIPRO": "WIPRO",
+        return {
+            "stocks": self.get_stocks(access_token=access_token),
+            "interval": interval,
+            "overview": self.get_market_overview(access_token=access_token),
         }
-        return mappings.get(symbol, symbol)
 
 
 def get_fallback_market_data():

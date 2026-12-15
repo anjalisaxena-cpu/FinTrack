@@ -32,7 +32,7 @@
     if (main && !main.querySelector('.app-topbar')) {
         const topbar = document.createElement('div');
         topbar.className = 'app-topbar';
-        topbar.innerHTML = '<strong>FinTrack</strong><div class="app-topbar-actions"><a href="/chatbot" aria-label="Assistant">✦</a><a href="/notifications" aria-label="Notifications">🔔</a><button type="button" data-shell-theme aria-label="Change theme">☾</button></div>';
+        topbar.innerHTML = '<strong>FinTrack</strong><div class="app-topbar-actions"><a href="/chatbot" aria-label="Assistant">✦</a><a href="/notifications/all" aria-label="Notifications">🔔</a><button type="button" data-shell-theme aria-label="Change theme">☾</button></div>';
         main.prepend(topbar);
         const theme = topbar.querySelector('[data-shell-theme]');
         if (theme) {
@@ -92,7 +92,7 @@
 
     const header = document.createElement("header");
     header.className = "mobile-header";
-    header.innerHTML = '<button class="mobile-menu-button" aria-label="Open navigation" aria-expanded="false">☰</button><a class="mobile-brand" href="/dashboard">FinTrack</a><div class="mobile-header-actions"><a class="mobile-header-icon" href="/notifications" aria-label="Notifications">🔔</a><button class="mobile-header-icon" data-mobile-theme aria-label="Change theme">☾</button></div>';
+    header.innerHTML = '<button class="mobile-menu-button" aria-label="Open navigation" aria-expanded="false">☰</button><a class="mobile-brand" href="/dashboard">FinTrack</a><div class="mobile-header-actions"><a class="mobile-header-icon" href="/notifications/all" aria-label="Notifications">🔔</a><button class="mobile-header-icon" data-mobile-theme aria-label="Change theme">☾</button></div>';
     document.body.prepend(header);
 
     const overlay = document.createElement("div");

@@ -1,3 +1,5 @@
+import sqlite3
+
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -38,6 +40,7 @@ def signup_page():
 
 
 @auth.route("/signup", methods=["POST"])
+@limiter.limit("5 per minute")
 def signup():
     form = request.form
     name = form.get("name", "").strip()
@@ -64,14 +67,19 @@ def signup():
         flash("This email is already registered.", "error")
         return redirect(url_for("auth.signup_page"))
 
-    db.execute(
-        """INSERT INTO users
-           (name, email, phone, password_hash, security_question, security_answer_hash)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (name, email, phone, generate_password_hash(password), security_question,
-         generate_password_hash(security_answer)),
-    )
-    db.commit()
+    try:
+        db.execute(
+            """INSERT INTO users
+               (name, email, phone, password_hash, security_question, security_answer_hash)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (name, email, phone, generate_password_hash(password), security_question,
+             generate_password_hash(security_answer)),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        flash("This email is already registered.", "error")
+        return redirect(url_for("auth.signup_page"))
     flash("Account created. Please log in.", "success")
     return redirect(url_for("auth.login_page"))
 
@@ -95,6 +103,7 @@ def forgot_password_page():
 
 
 @auth.route("/forgot-password", methods=["POST"])
+@limiter.limit("5 per minute")
 def forgot_password():
     form = request.form
     email = form.get("email", "").strip().lower()

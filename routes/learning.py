@@ -1,5 +1,8 @@
 from flask import Blueprint, redirect, render_template, session, url_for
 
+from models.database import get_db
+from services.financial_calculations import latest_month_cash_flow
+
 
 learning = Blueprint("learning", __name__)
 
@@ -17,7 +20,7 @@ LESSONS = [
 def learning_page():
     if "user_id" not in session:
         return redirect(url_for("auth.login_page"))
-    db = __import__("models.database", fromlist=["get_db"]).get_db()
+    db = get_db()
     user_id = session["user_id"]
     holdings = db.execute(
         "SELECT symbol, quantity, buy_price FROM portfolio WHERE user_id = ?",
@@ -28,28 +31,29 @@ def learning_page():
         (user_id,),
     ).fetchone()
     entries = db.execute(
-        "SELECT entry_type, amount FROM expenses WHERE user_id = ?",
+        "SELECT entry_type, amount, entry_date FROM expenses WHERE user_id = ?",
         (user_id,),
     ).fetchall()
     goals = db.execute(
         "SELECT id FROM goals WHERE user_id = ?", (user_id,)
     ).fetchall()
 
-    invested = sum(row["quantity"] * row["buy_price"] for row in holdings)
-    largest_holding = max(
-        (row["quantity"] * row["buy_price"] for row in holdings), default=0
-    )
+    allocation = {}
+    for row in holdings:
+        allocation[row["symbol"]] = allocation.get(row["symbol"], 0) + (
+            row["quantity"] * row["buy_price"]
+        )
+    invested = sum(allocation.values())
+    holding_count = len(allocation)
+    largest_holding = max(allocation.values(), default=0)
     concentration = largest_holding / invested * 100 if invested else 0
-    income = (profile["monthly_income"] if profile else 0) or sum(
-        row["amount"] for row in entries if row["entry_type"] == "income"
-    )
-    expenses = (profile["monthly_expenses"] if profile else 0) or sum(
-        row["amount"] for row in entries if row["entry_type"] == "expense"
-    )
+    recorded_income, recorded_expenses = latest_month_cash_flow(entries)
+    income = (profile["monthly_income"] if profile else 0) or recorded_income
+    expenses = (profile["monthly_expenses"] if profile else 0) or recorded_expenses
     savings_rate = (income - expenses) / income * 100 if income else 0
 
     recommended_lessons = []
-    if concentration > 60 or len(holdings) < 3:
+    if concentration > 60 or holding_count < 3:
         recommended_lessons.append({
             "title": "Portfolio Diversification",
             "description": "Learn how spreading investments can reduce concentration risk.",

@@ -1,6 +1,9 @@
+from datetime import date
+
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from models.database import get_db
+from services.financial_calculations import monthly_cash_flows
 from utils.prediction import estimate_goal
 from utils.validation import parse_date, parse_non_negative, parse_positive
 
@@ -31,7 +34,7 @@ def goals_page():
     rows = db.execute("SELECT * FROM goals WHERE user_id = ? ORDER BY target_date", (session["user_id"],)).fetchall()
     profile = db.execute("SELECT monthly_savings FROM profiles WHERE user_id = ?", (session["user_id"],)).fetchone()
     expense_entries = db.execute(
-        "SELECT DISTINCT substr(entry_date, 1, 7) AS month FROM expenses WHERE user_id = ? ORDER BY month DESC",
+        "SELECT entry_type, amount, entry_date FROM expenses WHERE user_id = ?",
         (session["user_id"],),
     ).fetchall()
     goal_data = []
@@ -59,7 +62,17 @@ def goals_page():
         1,
     ) if rows else 0
     active_contributions = sum(1 for goal in rows if goal["monthly_contribution"] > 0)
-    savings_streak = min(len(expense_entries), 12)
+    cash_flows = monthly_cash_flows(expense_entries)
+    month_numbers = {}
+    for month, values in cash_flows.items():
+        year, month_number = (int(part) for part in month.split("-"))
+        month_numbers[year * 12 + month_number] = values["income"] - values["expenses"]
+    current_month = date.today().year * 12 + date.today().month
+    streak_month = current_month if current_month in month_numbers else current_month - 1
+    savings_streak = 0
+    while streak_month in month_numbers and month_numbers[streak_month] > 0 and savings_streak < 12:
+        savings_streak += 1
+        streak_month -= 1
     fitness_score = round(min(100, average_progress * 0.45 + active_contributions * 12 + savings_streak * 3))
     badges = []
     if rows and average_progress >= 25:

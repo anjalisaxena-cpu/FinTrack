@@ -1,29 +1,59 @@
 document.addEventListener("DOMContentLoaded", async () => {
     const stocksContainer = document.getElementById("stocks");
+    if (!stocksContainer) return;
 
     try {
         const response = await fetch("/api/market");
-        if (!response.ok) {
-            throw new Error("Market data request failed");
+        if (!response.ok) throw new Error("Market data request failed");
+
+        const payload = await response.json();
+        const stocks = Array.isArray(payload?.stocks)
+            ? payload.stocks
+            : Object.values(payload?.stocks || {});
+        stocksContainer.replaceChildren();
+
+        if (!stocks.length) {
+            const emptyMessage = document.createElement("p");
+            emptyMessage.textContent = "No market quotes are available right now.";
+            stocksContainer.append(emptyMessage);
+            drawChart([]);
+            return;
         }
 
-        const stocks = await response.json();
-        stocksContainer.innerHTML = stocks.map((stock) => {
-            const changeClass = stock.change >= 0 ? "positive" : "negative";
-            const changeSign = stock.change >= 0 ? "+" : "";
+        for (const stock of stocks) {
+            const row = document.createElement("div");
+            row.className = "stock";
 
-            return `
-                <div class="stock">
-                    <span class="stock-name">${stock.name}</span>
-                    <span class="stock-price">${Number(stock.price) > 0 ? `₹${Number(stock.price).toLocaleString("en-IN")}` : "N/A"}</span>
-                    <span class="${changeClass}">${changeSign}${stock.change}%</span>
-                </div>
-            `;
-        }).join("");
+            const name = document.createElement("span");
+            name.className = "stock-name";
+            name.textContent = stock.name || stock.symbol || "Unknown company";
 
-        drawChart(stocks.filter((stock) => Number(stock.price) > 0));
+            const price = document.createElement("span");
+            price.className = "stock-price";
+            const numericPrice = Number(stock.price);
+            price.textContent = Number.isFinite(numericPrice) && numericPrice > 0
+                ? "₹" + numericPrice.toLocaleString("en-IN")
+                : "N/A";
+
+            const movement = document.createElement("span");
+            const percent = Number(stock.change_percent);
+            if (Number.isFinite(percent) && Number.isFinite(numericPrice) && numericPrice > 0) {
+                movement.className = percent >= 0 ? "positive" : "negative";
+                movement.textContent = (percent >= 0 ? "+" : "") + percent.toFixed(2) + "%";
+            } else {
+                movement.textContent = "N/A";
+            }
+
+            row.append(name, price, movement);
+            stocksContainer.append(row);
+        }
+
+        drawChart(stocks.filter((stock) => Number.isFinite(Number(stock.price)) && Number(stock.price) > 0));
     } catch (error) {
-        stocksContainer.innerHTML = "<p class=\"market-error\">Market data could not be loaded. Please refresh the page.</p>";
+        const message = document.createElement("p");
+        message.className = "market-error";
+        message.textContent = "Market data could not be loaded. Please refresh the page.";
+        stocksContainer.replaceChildren(message);
     }
 });
 
@@ -65,33 +95,40 @@ mobileThemeToggle?.addEventListener("click", () => {
 
 function drawChart(stocks) {
     const chartCanvas = document.getElementById("chart");
-    if (!chartCanvas || typeof Chart === "undefined") {
-        return;
-    }
+    if (!chartCanvas || typeof Chart === "undefined") return;
 
+    Chart.getChart(chartCanvas)?.destroy();
     new Chart(chartCanvas, {
-        type: "line",
+        type: "bar",
         data: {
-            labels: stocks.map((stock) => stock.name),
+            labels: stocks.map((stock) => stock.name || stock.symbol),
             datasets: [{
-                label: "Market Price",
-                data: stocks.map((stock) => stock.price),
-                borderColor: "#00ff88",
-                backgroundColor: "rgba(0, 255, 136, 0.14)",
-                fill: true,
-                tension: 0.35,
-                pointBackgroundColor: "#00e5ff"
+                label: "Latest quote (₹)",
+                data: stocks.map((stock) => Number(stock.price)),
+                backgroundColor: stocks.map((stock) => Number(stock.change_percent) >= 0
+                    ? "rgba(0, 255, 136, 0.58)"
+                    : "rgba(255, 99, 132, 0.58)"),
+                borderColor: stocks.map((stock) => Number(stock.change_percent) >= 0
+                    ? "#00ff88"
+                    : "#ff6384"),
+                borderWidth: 1,
+                borderRadius: 5
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-                legend: { labels: { color: "#ffffff" } }
+                legend: { labels: { color: "#ffffff" } },
+                tooltip: { callbacks: { label: (context) => "₹" + Number(context.raw).toLocaleString("en-IN") } }
             },
             scales: {
                 x: { ticks: { color: "#d7edf8" }, grid: { color: "rgba(255,255,255,0.1)" } },
-                y: { ticks: { color: "#d7edf8" }, grid: { color: "rgba(255,255,255,0.1)" } }
+                y: {
+                    beginAtZero: true,
+                    ticks: { color: "#d7edf8", callback: (value) => "₹" + Number(value).toLocaleString("en-IN") },
+                    grid: { color: "rgba(255,255,255,0.1)" }
+                }
             }
         }
     });

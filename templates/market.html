@@ -33,13 +33,13 @@
                 <h1>Find your next <em>signal.</em></h1>
                 <p class="hero-copy">Explore today's tracked companies and understand movement before you make a decision.</p>
             </div>
-            <div class="market-status"><span class="status-dot"></span> Market open <small>Updated just now</small></div>
+            <div class="market-status"><span class="status-dot"></span> {{ market_overview.market_status }} <small>{{ market_overview.source }}</small></div>
         </header>
 
         <section class="market-overview">
             <div class="overview-copy"><span class="section-kicker">Market pulse</span><h2>Indian equities</h2><p>Provider quotes are shown when available. Missing prices are marked N/A; this learning view does not place real orders.</p></div>
             <div class="pulse-number"><strong>{{ market|length }}</strong><span>tracked<br>stocks</span></div>
-            <div class="pulse-number"><strong>{{ market|selectattr('change', 'ge', 0)|list|length }}</strong><span>moving<br>higher</span></div>
+            <div class="pulse-number"><strong>{{ market|selectattr('change_percent', 'gt', 0)|list|length }}</strong><span>moving<br>higher</span></div>
         </section>
 
         <section class="market-toolbar">
@@ -53,7 +53,7 @@
                 <div class="quote-top"><span class="quote-symbol">{{ stock.name[:4]|upper }}</span><span class="quote-badge">{{ "LIVE" if stock.is_live else "LAST QUOTE" if stock.price else "DEMO" }}</span></div>
                 <h3>{{ stock.name }}</h3>
                 <div class="quote-price">{{ stock.price|inr if stock.price else "N/A" }}</div>
-                <div class="quote-change {% if stock.change >= 0 %}up{% else %}down{% endif %}"><span>{% if stock.change >= 0 %}↗{% else %}↘{% endif %}</span> {% if stock.change >= 0 %}+{% endif %}{{ "%.2f"|format(stock.change) }}%</div>
+                <div class="quote-change {% if stock.change_percent >= 0 %}up{% else %}down{% endif %}"><span>{% if stock.change_percent >= 0 %}↗{% else %}↘{% endif %}</span> {% if stock.change_percent >= 0 %}+{% endif %}{{ "%.2f"|format(stock.change_percent) }}%</div>
                 <div class="quote-range"><span>Low <strong>{{ stock.low|inr if stock.low else "N/A" }}</strong></span><span>High <strong>{{ stock.high|inr if stock.high else "N/A" }}</strong></span></div>
                 <a class="quote-action" href="/watchlist">Add to watchlist <span>→</span></a>
             </article>
@@ -64,11 +64,22 @@
         <section class="market-chart-panel">
             <div class="chart-heading">
                 <div><span class="section-kicker">Price map</span><h2 id="chartCompanyName">Company price movement</h2></div>
-                <label class="chart-company-picker">Company
-                    <select id="chartCompany"></select>
-                </label>
+                <div class="chart-controls">
+                    <label class="chart-company-picker">Company
+                        <select id="chartCompany"></select>
+                    </label>
+                    <label class="chart-company-picker">Candle interval
+                        <select id="chartInterval">
+                            <option value="1m">1 minute</option>
+                            <option value="5m">5 minutes</option>
+                            <option value="15m">15 minutes</option>
+                            <option value="1h">1 hour</option>
+                            <option value="1d">1 day</option>
+                        </select>
+                    </label>
+                </div>
             </div>
-            <p class="chart-note" id="chartNote">One-second simulated movement, anchored to the latest available quote.</p>
+            <p class="chart-note" id="chartNote">Loading the selected market series…</p>
             <div class="market-chart-wrap"><canvas id="marketChart"></canvas></div>
         </section>
     </main>
@@ -80,15 +91,41 @@ const search = document.getElementById("marketSearch");
 const cards = [...document.querySelectorAll(".quote-card")];
 const empty = document.getElementById("emptyMarket");
 const companyPicker = document.getElementById("chartCompany");
+const intervalPicker = document.getElementById("chartInterval");
 const chartCompanyName = document.getElementById("chartCompanyName");
 const chartNote = document.getElementById("chartNote");
+const chartCanvas = document.getElementById("marketChart");
+const maxPoints = 120;
 
-marketData.filter((stock) => stock.price > 0).forEach((stock) => {
+const quotedStocks = marketData.filter((stock) =>
+    Number(stock.price) > 0 && stock.source !== "Demo fallback"
+);
+
+quotedStocks.forEach((stock) => {
     const option = document.createElement("option");
     option.value = stock.symbol;
-    option.textContent = `${stock.name} (${stock.symbol})`;
+    option.textContent = stock.name + " (" + stock.symbol + ")";
     companyPicker.append(option);
 });
+
+if (!quotedStocks.length) {
+    const demoIndex = {
+        symbol: "FINTRACK_DEMO_INDEX",
+        name: "Illustrative Market Index",
+        price: 100,
+        source: "Illustrative simulation",
+        is_demo_simulation: true,
+    };
+    marketData.push(demoIndex);
+
+    const option = document.createElement("option");
+    option.value = demoIndex.symbol;
+    option.textContent = demoIndex.name;
+    companyPicker.append(option);
+    companyPicker.value = demoIndex.symbol;
+    intervalPicker.disabled = true;
+    chartNote.textContent = "No provider quotes are available. The demo index is illustrative and is not a stock price.";
+}
 
 search.addEventListener("input", () => {
     const query = search.value.trim().toLowerCase();
@@ -101,34 +138,69 @@ search.addEventListener("input", () => {
     empty.hidden = visible > 0;
 });
 
-let quotePrice = Number(marketData.find((stock) => stock.symbol === companyPicker.value)?.price || 0);
-let simulatedPrice = quotePrice;
-let chart;
-const pointCount = 30;
-
 function currentStock() {
     return marketData.find((stock) => stock.symbol === companyPicker.value);
+}
+
+let quotePrice = Number(currentStock()?.price || 0);
+let displayedPrice = quotePrice;
+let chart;
+let quoteRequestId = 0;
+let historyRequestId = 0;
+let tickRequestId = 0;
+let tickRequestPending = false;
+let lastTickId = 0;
+let historyLoading = false;
+
+function formatPrice(value) {
+    const stock = currentStock();
+    return stock?.is_demo_simulation
+        ? Number(value).toFixed(2) + " index points"
+        : "₹" + Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+function timeLabel(timestamp) {
+    const date = new Date(Number(timestamp) * 1000);
+    return intervalPicker.value === "1d"
+        ? date.toLocaleDateString() + " " + date.toLocaleTimeString()
+        : date.toLocaleTimeString();
+}
+
+function seedLabels() {
+    const now = Date.now();
+    return Array.from({ length: 30 }, (_, index) =>
+        new Date(now - (29 - index) * 1000).toLocaleTimeString()
+    );
 }
 
 function setChartCompany(stock, resetHistory = false) {
     if (!stock) return;
     chartCompanyName.textContent = stock.name;
-    chartNote.textContent = `${stock.source || "Market quote"} • one-second simulated movement between quote refreshes`;
+    intervalPicker.disabled = Boolean(stock.is_demo_simulation);
+    chartNote.textContent = stock.is_demo_simulation
+        ? "No provider quotes are available. The demo index is illustrative and is not a stock price."
+        : "Loading provider history; live exchange ticks will be added when available.";
+
+    quotePrice = Number(stock.price);
+    displayedPrice = quotePrice;
+    const datasetLabel = stock.is_demo_simulation ? "Illustrative index (points)" : "Market price (₹)";
+
     if (!chart) {
-        const now = Date.now();
-        chart = new Chart(document.getElementById("marketChart"), {
+        if (typeof Chart === "undefined") {
+            chartNote.textContent = "The chart library did not load. Check your connection and refresh.";
+            return;
+        }
+        chart = new Chart(chartCanvas, {
             type: "line",
             data: {
-                labels: Array.from({ length: pointCount }, (_, index) =>
-                    new Date(now - (pointCount - index - 1) * 1000).toLocaleTimeString()
-                ),
+                labels: seedLabels(),
                 datasets: [{
-                    label: "Simulated price (₹)",
-                    data: Array(pointCount).fill(simulatedPrice),
+                    label: datasetLabel,
+                    data: Array(30).fill(displayedPrice),
                     borderColor: "#b5f36a",
                     backgroundColor: "rgba(181, 243, 106, .12)",
                     fill: true,
-                    tension: 0.35,
+                    tension: 0.25,
                     pointRadius: 0,
                     borderWidth: 2,
                 }],
@@ -136,71 +208,185 @@ function setChartCompany(stock, resetHistory = false) {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                animation: { duration: 450 },
+                animation: false,
                 interaction: { intersect: false, mode: "index" },
-                plugins: { legend: { display: false } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: (context) => formatPrice(context.raw) } },
+                },
                 scales: {
                     x: { ticks: { color: "#aab5c4", maxTicksLimit: 6 }, grid: { display: false } },
-                    y: { ticks: { color: "#aab5c4" }, grid: { color: "rgba(255,255,255,.08)" } },
+                    y: {
+                        ticks: { color: "#aab5c4", callback: (value) => formatPrice(value) },
+                        grid: { color: "rgba(255,255,255,.08)" },
+                    },
                 },
             },
         });
         return;
     }
 
-    quotePrice = Number(stock.price);
-    simulatedPrice = quotePrice;
-    const values = resetHistory ? Array(pointCount).fill(quotePrice) : chart.data.datasets[0].data;
-    chart.data.datasets[0].data = values;
-    chart.update();
+    chart.data.datasets[0].label = datasetLabel;
+    if (resetHistory) {
+        chart.data.labels = seedLabels();
+        chart.data.datasets[0].data = Array(30).fill(quotePrice);
+    }
+    chart.update("none");
 }
 
-function refreshChartQuote() {
+function appendPrice(price, timestamp, tickId) {
+    const numericPrice = Number(price);
+    if (!chart || !Number.isFinite(numericPrice) || numericPrice <= 0) return;
+    chart.data.labels.push(timeLabel(timestamp));
+    chart.data.datasets[0].data.push(numericPrice);
+    while (chart.data.labels.length > maxPoints) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+    }
+    displayedPrice = numericPrice;
+    if (Number.isFinite(Number(tickId))) lastTickId = Math.max(lastTickId, Number(tickId));
+    chart.update("none");
+}
+
+async function loadChartHistory(stock) {
+    const requestId = ++historyRequestId;
+    if (!stock || stock.is_demo_simulation) {
+        historyLoading = false;
+        return;
+    }
+
+    historyLoading = true;
+    chartNote.textContent = "Loading provider history…";
+    try {
+        const url = "/api/market/" + encodeURIComponent(stock.symbol) +
+            "/history?interval=" + encodeURIComponent(intervalPicker.value);
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Historical quote request failed");
+        const result = await response.json();
+        if (requestId !== historyRequestId || currentStock()?.symbol !== result.symbol) return;
+
+        const candles = (result.candles || []).filter((candle) =>
+            Number.isFinite(Number(candle.time)) && Number(candle.close) > 0
+        );
+        if (candles.length) {
+            chart.data.labels = candles.map((candle) => timeLabel(candle.time));
+            chart.data.datasets[0].data = candles.map((candle) => Number(candle.close));
+            displayedPrice = Number(candles[candles.length - 1].close);
+            chartNote.textContent = "Provider historical candles loaded • exchange ticks update this line when connected.";
+        } else {
+            chart.data.labels = seedLabels();
+            chart.data.datasets[0].data = Array(30).fill(quotePrice);
+            displayedPrice = quotePrice;
+            chartNote.textContent = "Historical candles are unavailable • waiting for provider quotes or live exchange ticks.";
+        }
+        chart.update("none");
+        historyLoading = false;
+    } catch (error) {
+        if (requestId === historyRequestId) {
+            historyLoading = false;
+            chartNote.textContent = "History could not be loaded • live quote updates will still be shown.";
+        }
+    }
+}
+
+async function refreshChartQuote() {
     const stock = currentStock();
-    if (!stock) return;
-    fetch(`/api/market/${encodeURIComponent(stock.symbol)}`)
-        .then((response) => {
-            if (!response.ok) throw new Error("Quote refresh failed");
-            return response.json();
-        })
-        .then((quote) => {
-            const refreshedPrice = Number(quote.price);
-            if (!Number.isFinite(refreshedPrice) || refreshedPrice <= 0) {
-                throw new Error("Quote response did not contain a valid price");
-            }
-            const selectedStock = currentStock();
-            if (selectedStock?.symbol !== quote.symbol) return;
-            quotePrice = refreshedPrice;
-            selectedStock.price = quotePrice;
-            selectedStock.source = quote.source;
-            chartNote.textContent = `${quote.source} quote • one-second simulated movement between quote refreshes`;
-        })
-        .catch(() => {
-            chartNote.textContent = "Quote refresh unavailable • showing simulated movement from the last available price";
-        });
+    if (!stock || stock.is_demo_simulation || historyLoading) return;
+
+    const requestId = ++quoteRequestId;
+    try {
+        const response = await fetch("/api/market/" + encodeURIComponent(stock.symbol));
+        if (!response.ok) throw new Error("Quote refresh failed");
+        const quote = await response.json();
+        if (requestId !== quoteRequestId || currentStock()?.symbol !== quote.symbol) return;
+
+        const refreshedPrice = Number(quote.price);
+        if (!Number.isFinite(refreshedPrice) || refreshedPrice <= 0) {
+            throw new Error("Quote response did not contain a valid price");
+        }
+        quotePrice = refreshedPrice;
+        stock.price = refreshedPrice;
+        stock.source = quote.source;
+        if (Math.abs(refreshedPrice - displayedPrice) > 0.000001) {
+            appendPrice(refreshedPrice, Date.now() / 1000);
+        }
+        chartNote.textContent = (quote.source || "Provider") +
+            " quote refreshed • waiting for the next price or exchange tick";
+    } catch (error) {
+        if (requestId === quoteRequestId) {
+            chartNote.textContent = "Quote refresh unavailable • showing the last provider price";
+        }
+    }
 }
 
-if (companyPicker.options.length > 0 && typeof Chart !== "undefined") {
-    setChartCompany(currentStock());
-    companyPicker.addEventListener("change", () => {
-        const stock = currentStock();
-        quotePrice = Number(stock?.price || 0);
-        simulatedPrice = quotePrice;
-        setChartCompany(stock, true);
+async function refreshLiveTicks() {
+    const stock = currentStock();
+    if (!stock || stock.is_demo_simulation || historyLoading || tickRequestPending) return;
+
+    tickRequestPending = true;
+    const requestId = ++tickRequestId;
+    try {
+        const url = "/api/market/" + encodeURIComponent(stock.symbol) +
+            "/ticks?after=" + encodeURIComponent(lastTickId);
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Tick request failed");
+        const result = await response.json();
+        if (requestId !== tickRequestId || currentStock()?.symbol !== result.symbol) return;
+
+        for (const tick of result.ticks || []) {
+            if (Number(tick.id) <= lastTickId) continue;
+            appendPrice(tick.price, tick.timestamp, tick.id);
+        }
+        if ((result.ticks || []).length) {
+            chartNote.textContent = "Upstox stream • live exchange ticks";
+        }
+    } catch (error) {
+        if (requestId === tickRequestId) {
+            chartNote.textContent = "Live exchange feed is not connected • provider history and quotes remain available.";
+        }
+    } finally {
+        if (requestId === tickRequestId) tickRequestPending = false;
+    }
+}
+
+function chooseStock(stock, resetHistory = false) {
+    if (!stock) return;
+    quoteRequestId += 1;
+    historyRequestId += 1;
+    tickRequestId += 1;
+    tickRequestPending = false;
+    historyLoading = false;
+    if (resetHistory) lastTickId = 0;
+    setChartCompany(stock, resetHistory);
+    loadChartHistory(stock).then(() => {
+        if (currentStock()?.symbol !== stock.symbol) return;
+        refreshLiveTicks();
         refreshChartQuote();
+    });
+}
+
+if (companyPicker.options.length > 0) {
+    chooseStock(currentStock());
+    companyPicker.addEventListener("change", () => chooseStock(currentStock(), true));
+    intervalPicker.addEventListener("change", () => {
+        tickRequestId += 1;
+        tickRequestPending = false;
+        loadChartHistory(currentStock());
     });
 
     window.setInterval(() => {
-        if (!chart || quotePrice <= 0) return;
-        const limit = quotePrice * 0.0035;
-        const step = quotePrice * (Math.random() - 0.5) * 0.0008;
-        simulatedPrice = Math.min(quotePrice + limit, Math.max(quotePrice - limit, simulatedPrice + step));
-        chart.data.labels.push(new Date().toLocaleTimeString());
-        chart.data.datasets[0].data.push(simulatedPrice);
-        chart.data.labels.shift();
-        chart.data.datasets[0].data.shift();
-        chart.update("none");
+        const stock = currentStock();
+        if (!chart || !stock) return;
+        if (stock.is_demo_simulation) {
+            const limit = quotePrice * 0.045;
+            const step = quotePrice * (Math.random() - 0.5) * 0.006;
+            displayedPrice = Math.min(quotePrice + limit, Math.max(quotePrice - limit, displayedPrice + step));
+            appendPrice(displayedPrice, Date.now() / 1000);
+            return;
+        }
+        refreshLiveTicks();
     }, 1000);
+
     window.setInterval(refreshChartQuote, 15000);
 }
 </script>

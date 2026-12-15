@@ -6,6 +6,8 @@ load_dotenv()
 
 
 class Config:
+    DEBUG = os.environ.get("FINTRACK_DEBUG", "").strip().lower() in {"1", "true", "yes"}
+
     SECRET_KEY = os.environ.get("FINTRACK_SECRET_KEY")
     if not SECRET_KEY or not SECRET_KEY.strip() or SECRET_KEY in {
         "change-me",

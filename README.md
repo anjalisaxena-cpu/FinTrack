@@ -18,8 +18,8 @@ FinTrack is a Flask-based personal finance and investment tracker with a dashboa
 ## Environment
 
 - `FINTRACK_SECRET_KEY` – Flask secret key
+- `FINTRACK_DEBUG` – optional local debug mode; defaults to off
 - `RATELIMIT_STORAGE_URI` – optional Flask-Limiter backend; the default in-memory store is suitable for local development, while multi-worker deployments should configure a shared store such as Redis.
-- `ALPHA_VANTAGE_API_KEY` – free-tier market data key from Alpha Vantage
 - `TWELVE_DATA_API_KEY` – optional Twelve Data key for REST quotes and historical candles; obtain a free key at [Twelve Data](https://twelvedata.com/register)
 - `UPSTOX_*` – optional Upstox OAuth configuration. When connected, FinTrack uses the Upstox OHLC Quotes V3 REST endpoint for quote snapshots and Market Data Feed V3 for exchange ticks.
 - Upstox OAuth tokens are encrypted in the local database and restored after a restart. Changing `FINTRACK_SECRET_KEY` requires reconnecting Upstox.

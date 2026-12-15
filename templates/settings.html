@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Settings | FinTrack</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
@@ -79,7 +80,7 @@
             </div>
                 <div class="settings-panel" id="learning"><div class="settings-card"><p class="eyebrow">LEARNING PREFERENCES</p><h2>Learn at the right pace</h2><p>FinTrack can tune educational suggestions to your comfort level.</p><div class="preference-grid"><div class="preference-field"><label for="learningLevel">Learning level</label><select id="learningLevel"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></div><div class="preference-field"><label for="learningReminder">Learning reminders</label><select id="learningReminder"><option>Weekly</option><option>Monthly</option><option>Off</option></select></div></div><div class="setting-row"><div class="setting-copy"><strong>Recommended topics</strong><small>Suggest lessons based on your risk and financial health.</small></div><label class="toggle"><input id="topicRecommendations" type="checkbox" checked><span class="toggle-track"></span></label></div><div class="setting-row"><div class="setting-copy"><strong>Video recommendations</strong><small>Include useful educational videos in your learning feed.</small></div><label class="toggle"><input id="videoRecommendations" type="checkbox" checked><span class="toggle-track"></span></label></div></div></div>
 
-                <div class="settings-panel" id="privacy"><div class="settings-card"><p class="eyebrow">PRIVACY & SECURITY</p><h2>Keep your financial workspace private</h2><p>FinTrack only needs information that helps with your planning experience.</p><div class="setting-row"><div class="setting-copy"><strong>Clear chatbot history</strong><small>Remove saved assistant topic notifications from this browser.</small></div><button class="settings-action danger" type="button" data-toast="Chat history clearing will be connected to your account data next.">Clear history</button></div><div class="setting-row"><div class="setting-copy"><strong>Download my data</strong><small>Prepare a portable copy of your FinTrack information.</small></div><button class="settings-action" type="button" data-toast="Data export is ready for the next implementation step.">Download data</button></div><div class="setting-row"><div class="setting-copy"><strong>Login activity</strong><small>Review account access and active sessions.</small></div><button class="settings-action" type="button" data-toast="Login activity is not available in this local demo.">View activity</button></div></div></div>
+                <div class="settings-panel" id="privacy"><div class="settings-card"><p class="eyebrow">PRIVACY & SECURITY</p><h2>Keep your financial workspace private</h2><p>FinTrack only needs information that helps with your planning experience.</p><div class="setting-row"><div class="setting-copy"><strong>Clear chatbot history</strong><small>Remove saved assistant topics from your FinTrack account.</small></div><button class="settings-action danger" type="button" data-clear-chat-history>Clear history</button></div><div class="setting-row"><div class="setting-copy"><strong>Download my data</strong><small>Prepare a portable copy of your FinTrack information.</small></div><a class="settings-action" href="/settings/export">Download data</a></div><div class="setting-row"><div class="setting-copy"><strong>Login activity</strong><small>Review account access and active sessions.</small></div><button class="settings-action" type="button" data-toast="Login activity is not available in this local demo.">View activity</button></div></div></div>
 
                 <div class="settings-panel" id="reports"><div class="settings-card"><p class="eyebrow">DATA & REPORTS</p><h2>Format your financial reports</h2><p>Choose the defaults that make reports easy to read.</p><div class="preference-grid"><div class="preference-field"><label for="reportPeriod">Default report period</label><select id="reportPeriod"><option>Monthly</option><option>Quarterly</option><option>Yearly</option></select></div><div class="preference-field"><label for="currency">Currency</label><select id="currency"><option>₹ INR</option></select></div><div class="preference-field"><label for="dateFormat">Date format</label><select id="dateFormat"><option>DD MMM YYYY</option><option>MMM DD, YYYY</option></select></div></div><div class="setting-row"><div class="setting-copy"><strong>Include educational disclaimers</strong><small>Keep estimates clearly marked in exported reports.</small></div><label class="toggle"><input id="reportDisclaimer" type="checkbox" checked><span class="toggle-track"></span></label></div><button class="save-preferences" type="button" data-save>Save report preferences</button></div></div>
             </section>
@@ -88,27 +89,31 @@
     <div class="settings-toast" id="settingsToast">Preference saved</div>
     <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
     <script>
-        const navButtons = document.querySelectorAll('.settings-nav button');
-        const panels = document.querySelectorAll('.settings-panel');
-        navButtons.forEach((button) => button.addEventListener('click', () => { navButtons.forEach((item) => item.classList.remove('active')); panels.forEach((panel) => panel.classList.remove('active')); button.classList.add('active'); document.getElementById(button.dataset.panel).classList.add('active'); }));
-        const toast = document.getElementById('settingsToast');
-        function showToast(message) { toast.textContent = message; toast.classList.add('show'); window.clearTimeout(window.settingsToastTimer); window.settingsToastTimer = window.setTimeout(() => toast.classList.remove('show'), 2200); }
-        document.querySelectorAll('[data-toast]').forEach((button) => button.addEventListener('click', () => showToast(button.dataset.toast)));
-        document.querySelectorAll('[data-save]').forEach((button) => button.addEventListener('click', () => showToast('Preferences saved for this browser.')));
-        const compactToggle = document.getElementById('compactToggle');
-        compactToggle.checked = localStorage.getItem('fintrack-compact') === 'true';
-        compactToggle.addEventListener('change', () => { localStorage.setItem('fintrack-compact', compactToggle.checked); document.body.classList.toggle('compact-view', compactToggle.checked); showToast('Dashboard view updated.'); });
-        if (compactToggle.checked) document.body.classList.add('compact-view');
-        const animationToggle = document.getElementById('animationToggle');
-        animationToggle.checked = localStorage.getItem('fintrack-animations') !== 'off';
-        animationToggle.addEventListener('change', () => { localStorage.setItem('fintrack-animations', animationToggle.checked ? 'on' : 'off'); document.body.classList.toggle('reduced-motion', !animationToggle.checked); showToast('Animation preference updated.'); });
-        if (!animationToggle.checked) document.body.classList.add('reduced-motion');
-        const topThemeToggle = document.getElementById('topThemeToggle');
-        topThemeToggle.addEventListener('click', () => { const next = document.body.classList.contains('light-mode') ? 'dark' : 'light'; localStorage.setItem('fintrack-theme', next); applyTheme(next); });
-        function syncThemeButtons() { document.getElementById('darkModeButton')?.classList.toggle('selected', localStorage.getItem('fintrack-theme') !== 'light'); document.getElementById('lightModeButton')?.classList.toggle('selected', localStorage.getItem('fintrack-theme') === 'light'); topThemeToggle.textContent = localStorage.getItem('fintrack-theme') === 'light' ? '☀' : '☾'; }
-        const originalApplyTheme = window.applyTheme;
-        window.applyTheme = function(theme) { originalApplyTheme(theme); syncThemeButtons(); };
-        syncThemeButtons();
+        const navButtons = document.querySelectorAll(".settings-nav button");
+        const panels = document.querySelectorAll(".settings-panel");
+        navButtons.forEach((button) => button.addEventListener("click", () => {
+            const panel = document.getElementById(button.dataset.panel);
+            if (!panel) return;
+            navButtons.forEach((item) => item.classList.remove("active"));
+            panels.forEach((item) => item.classList.remove("active"));
+            button.classList.add("active");
+            panel.classList.add("active");
+        }));
+
+        const toast = document.getElementById("settingsToast");
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.add("show");
+            window.clearTimeout(window.settingsToastTimer);
+            window.settingsToastTimer = window.setTimeout(() => toast.classList.remove("show"), 2200);
+        }
+        window.showSettingsToast = showToast;
+        document.querySelectorAll("[data-toast]").forEach((button) => {
+            button.addEventListener("click", () => showToast(button.dataset.toast));
+        });
+        document.querySelectorAll("[data-save]").forEach((button) => {
+            button.addEventListener("click", () => showToast("Preferences saved for this browser."));
+        });
     </script>
     <script src="{{ url_for('static', filename='js/mobile-nav.js') }}"></script>
 </body>

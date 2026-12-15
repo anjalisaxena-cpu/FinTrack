@@ -33,8 +33,13 @@ def notifications_page():
     ).fetchall()
     notification_data = [{**dict(row), "category": notification_category(row["title"])} for row in rows]
     unread_count = sum(1 for row in notification_data if not row["is_read"])
+    allowed_categories = {"all", "unread", "goals", "portfolio", "savings", "risk", "ai", "learning"}
     selected_category = request.args.get("category", "all").lower()
-    if selected_category != "all":
+    if selected_category not in allowed_categories:
+        selected_category = "all"
+    if selected_category == "unread":
+        notification_data = [row for row in notification_data if not row["is_read"]]
+    elif selected_category != "all":
         notification_data = [row for row in notification_data if row["category"] == selected_category]
     return render_template("notifications.html", notifications=notification_data,
                            unread_count=unread_count, selected_category=selected_category)

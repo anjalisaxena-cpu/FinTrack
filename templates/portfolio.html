@@ -130,7 +130,6 @@
                             <th>Current Value</th>
                             <th>Profit / Loss</th>
                             <th>Return %</th>
-                            <th>Action</th>
                             <th>Manage</th>
                         </tr>
                     </thead>
@@ -154,17 +153,17 @@
                                 </td>
 
                                 <td>
-                                    {{ holding.invested_value|inr if holding.price_available else "N/A" }}
+                                    {{ holding.invested_value|inr }}
                                 </td>
 
                                 <td>
                                     {{ holding.current_value|inr if holding.price_available else "N/A" }}
                                 </td>
                                 <td>
-                                    {{ "%.2f"|format(holding.profit_loss_percent) ~ "%" if holding.price_available else "N/A" }}
+                                    {{ holding.profit_loss|inr if holding.price_available else "N/A" }}
                                 </td>
                                 <td>
-                                    {{ holding.profit_loss|inr if holding.price_available else "N/A" }}
+                                    {{ "%.2f"|format(holding.profit_loss_percent) ~ "%" if holding.price_available else "N/A" }}
                                 </td>
                                 <td>
 
@@ -199,7 +198,6 @@
                                 <button type="submit">Remove</button>
                             </form>
                         </td>
-                            </td>
                             </tr>
                         {% endfor %}
                     </tbody>

@@ -536,7 +536,7 @@
         }
 
         refreshTicks().catch(() => {});
-        setInterval(() => refreshTicks().catch(() => {}), 250);
+        setInterval(() => refreshTicks().catch(() => {}), 1000);
         setInterval(() => refreshLiveMarket().catch(() => {}), 15000);
         expireTimedTrades().catch(() => {});
         setInterval(() => expireTimedTrades().catch(() => {}), 30000);

@@ -15,18 +15,25 @@ def get_stock(symbol, access_token=None):
     return _SERVICE.get_stock(symbol, access_token=access_token)
 
 
+def get_historical_data(symbol, interval="1m", range_name="1M"):
+    return _SERVICE.get_historical_data(symbol, interval=interval, range_name=range_name)
+
+
 def generate_candles(symbol, interval="1d", points=24, access_token=None):
     del access_token
     return _SERVICE.get_historical_data(symbol, interval=interval, range_name="1M")[:points]
 
 
 def get_market_snapshot(symbol=None, interval="1m", access_token=None):
-    del access_token
-    return _SERVICE.get_market_snapshot(symbol=symbol, interval=interval)
+    return _SERVICE.get_market_snapshot(
+        symbol=symbol,
+        interval=interval,
+        access_token=access_token,
+    )
 
 
-def get_market_overview():
-    return _SERVICE.get_market_overview()
+def get_market_overview(access_token=None):
+    return _SERVICE.get_market_overview(access_token=access_token)
 
 
 def record_websocket_tick(symbol, price, timestamp, previous_close=None, volume=0):
